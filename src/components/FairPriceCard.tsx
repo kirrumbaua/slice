@@ -256,7 +256,7 @@ export default function FairPriceCard({
         variant: 'destructive' as const,
         className: 'font-mono text-[11px] font-semibold tabular-nums',
         dotClass: 'bg-destructive',
-        label: `High markup · ${spreadText}`,
+        label: `Overpaying · ${spreadText}`,
       };
     }
 
@@ -276,7 +276,7 @@ export default function FairPriceCard({
         className:
           'border border-border bg-secondary font-mono text-[11px] font-semibold tabular-nums text-foreground',
         dotClass: 'bg-primary',
-        label: `Tight · ${spreadText}`,
+        label: `Fair price · ${spreadText}`,
       };
     }
 
@@ -285,13 +285,13 @@ export default function FairPriceCard({
       className:
         'border border-amber-500/30 bg-amber-500/10 font-mono text-[11px] font-semibold tabular-nums text-amber-300',
       dotClass: 'bg-amber-400',
-      label: `Elevated · ${spreadText}`,
+      label: `Slight markup · ${spreadText}`,
     };
   }, [verdict, quote]);
 
-  const routeSummary = quote
-    ? `${quote.jupiterRouteLabels[0] || 'Jupiter'} · ${quote.proof.poolsCompared} pools`
-    : 'Jupiter routing';
+  const marketsSummary = quote
+    ? `${quote.proof.poolsCompared} markets checked`
+    : 'Live market check';
 
   return (
     <Card
@@ -302,7 +302,9 @@ export default function FairPriceCard({
         <CardTitle className="text-[15px] font-bold tracking-[-0.02em] text-foreground sm:text-base">
           Buy a slice of {asset.name}
         </CardTitle>
-        <CardDescription className="text-xs">Live Solana quote vs. CoinGecko</CardDescription>
+        <CardDescription className="text-xs">
+          Check for hidden markups before you buy
+        </CardDescription>
         <CardAction>
           <Tabs value={payWith} onValueChange={(v) => onPayWithChange(v as 'USDC' | 'SOL')}>
             <TabsList className="h-8 border border-border bg-background p-0.5">
@@ -401,12 +403,12 @@ export default function FairPriceCard({
                       }}
                     />
                   </span>
-                  <span className="font-mono text-xs font-semibold text-muted-foreground">
-                    {asset.symbol}
+                  <span className="text-xs font-medium text-muted-foreground">
+                    shares of {asset.name}
                   </span>
                 </>
               ) : (
-                <span className="text-xs text-muted-foreground">Enter an amount to quote</span>
+                <span className="text-xs text-muted-foreground">Enter an amount to check shares</span>
               )}
             </div>
           </div>
@@ -424,7 +426,7 @@ export default function FairPriceCard({
                       maximumFractionDigits: 2,
                     })} USDC`}
               </span>
-              <span>1 {asset.symbol} ≈ {formatFiat(quote.effectiveExecutionLocal, currency)}</span>
+              <span>1 share ≈ {formatFiat(quote.effectiveExecutionLocal, currency)}</span>
             </div>
           ) : null}
         </div>
@@ -445,14 +447,14 @@ export default function FairPriceCard({
               <Alert variant="destructive" className="border-destructive/35 bg-destructive/[0.08]">
                 <AlertTriangle className="size-4" />
                 <AlertTitle className="text-xs font-semibold">
-                  High price impact ({formatPct(verdict.spreadPct)})
+                  Overpaying by {formatPct(verdict.spreadPct)}
                 </AlertTitle>
                 <AlertDescription className="text-xs leading-relaxed">
-                  Solana liquidity is thin for this size. Estimated markup loss:{' '}
+                  This order is too large for current market depth. You would lose{' '}
                   <span className="font-mono font-semibold tabular-nums text-foreground">
                     {formatFiat(verdict.extraCostLocal, currency)}
-                  </span>
-                  .
+                  </span>{' '}
+                  in extra markup.
                   {verdict.recommendedSafeSplitLocal ? (
                     <div className="mt-2.5">
                       <Button
@@ -464,7 +466,7 @@ export default function FairPriceCard({
                         }
                         className="h-7 bg-destructive px-3 text-xs font-semibold text-destructive-foreground hover:bg-destructive/90 dark:bg-destructive dark:hover:bg-destructive/90"
                       >
-                        Use safer split ({formatFiat(verdict.recommendedSafeSplitLocal, currency)})
+                        Use fair-price size ({formatFiat(verdict.recommendedSafeSplitLocal, currency)})
                         <ArrowRight className="size-3.5" />
                       </Button>
                     </div>
@@ -473,20 +475,20 @@ export default function FairPriceCard({
               </Alert>
             ) : null}
 
-            {/* Hairline-Aligned Key-Value Ledger Rows */}
+            {/* Clean Beginner-First Key-Value Breakdown */}
             <div className="flex flex-col gap-2.5 text-xs">
               <div className="flex items-center justify-between gap-2">
                 <Tooltip>
                   <TooltipTrigger asChild>
                     <span className="inline-flex cursor-default items-center gap-1.5 text-muted-foreground hover:text-foreground">
-                      <span>Fair Price Shield</span>
+                      <span>Fair Price Check</span>
                       <Info className="size-3.5" />
                     </span>
                   </TooltipTrigger>
                   <TooltipContent side="left" className="max-w-[260px]">
-                    Compares your live Jupiter Solana fill price against CoinGecko&apos;s global
-                    reference price. Current NYSE status: {quote.marketHours.label} (
-                    {quote.marketHours.nextChangeText}).
+                    We compare the live Solana rate against CoinGecko&apos;s global stock price so
+                    you never overpay after hours or on weekends. US market: {quote.marketHours.label}{' '}
+                    ({quote.marketHours.nextChangeText}).
                   </TooltipContent>
                 </Tooltip>
 
@@ -500,7 +502,7 @@ export default function FairPriceCard({
 
               {verdict.extraCostLocal > 0.01 && verdict.status !== 'overpriced' ? (
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-muted-foreground">Estimated spread cost</span>
+                  <span className="text-muted-foreground">Markup vs. market price</span>
                   <span className="font-mono font-medium tabular-nums text-foreground">
                     {formatFiat(verdict.extraCostLocal, currency)}
                   </span>
@@ -509,42 +511,31 @@ export default function FairPriceCard({
 
               {verdict.savedVsWorstPoolLocal >= 1 ? (
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-muted-foreground">
-                    vs. thinnest pool (+{verdict.thinPoolTrapPct.toFixed(1)}%)
-                  </span>
+                  <span className="text-muted-foreground">Saved vs. worst rate</span>
                   <span className="font-mono font-medium tabular-nums text-primary">
                     Saves {formatFiat(verdict.savedVsWorstPoolLocal, currency)}
                   </span>
                 </div>
               ) : null}
 
-              {verdict.savedVsBankWireLocal > 1 ? (
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-muted-foreground">vs. $25 bank wire</span>
-                  <span className="font-mono font-medium tabular-nums text-foreground">
-                    Saves ~{formatFiat(verdict.savedVsBankWireLocal, currency)}
-                  </span>
-                </div>
-              ) : null}
-
               <div className="flex items-center justify-between gap-2">
-                <span className="text-muted-foreground">Solana network fee</span>
+                <span className="text-muted-foreground">Network fee</span>
                 <span className="font-mono tabular-nums text-foreground">
                   ~{formatFiat(quote.estimatedNetworkFeeLocal, currency)}
                 </span>
               </div>
             </div>
 
-            {/* Official shadcn Collapsible Route Verification */}
+            {/* 1-Click Proof Drawer (Technical Receipts for Judges & Power Users) */}
             <Collapsible open={proofOpen} onOpenChange={setProofOpen}>
               <CollapsibleTrigger asChild>
                 <button
                   type="button"
                   className="flex w-full cursor-pointer items-center justify-between rounded-lg px-1 py-1 text-xs text-muted-foreground transition-colors hover:text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
                 >
-                  <span className="font-medium">Route &amp; pool verification</span>
+                  <span className="font-medium">How we checked this</span>
                   <span className="inline-flex items-center gap-1.5 font-mono text-[11px]">
-                    <span>{routeSummary}</span>
+                    <span>{marketsSummary}</span>
                     <ChevronDown
                       className={cn(
                         'size-3.5 transition-transform duration-200',
@@ -558,7 +549,7 @@ export default function FairPriceCard({
               <CollapsibleContent className="pt-2">
                 <div className="flex flex-col gap-2 rounded-xl border border-border bg-background/70 p-3 text-xs">
                   <div className="flex items-baseline justify-between gap-2">
-                    <span className="text-muted-foreground">CoinGecko reference</span>
+                    <span className="text-muted-foreground">Global stock price (CoinGecko)</span>
                     <span className="font-mono font-medium tabular-nums text-foreground">
                       {formatFiat(quote.referenceUsd, 'USD')}
                       {currency !== 'USD' ? ` (${formatFiat(quote.referenceLocal, currency)})` : ''}
@@ -582,8 +573,16 @@ export default function FairPriceCard({
                         : ''}
                     </span>
                   </div>
+                  {verdict.savedVsBankWireLocal > 1 ? (
+                    <div className="flex items-baseline justify-between gap-2">
+                      <span className="text-muted-foreground">vs. $25 bank wire fee</span>
+                      <span className="font-mono font-medium tabular-nums text-primary">
+                        Saves ~{formatFiat(verdict.savedVsBankWireLocal, currency)}
+                      </span>
+                    </div>
+                  ) : null}
                   <div className="flex items-baseline justify-between gap-2">
-                    <span className="text-muted-foreground">NYSE session</span>
+                    <span className="text-muted-foreground">US market hours</span>
                     <span className="font-mono font-medium tabular-nums text-foreground">
                       {quote.marketHours.label} · {quote.marketHours.nextChangeText}
                     </span>
@@ -614,11 +613,11 @@ export default function FairPriceCard({
             {previewLoading ? (
               <>
                 <Loader2 className="size-4 animate-spin" />
-                Simulating on mainnet...
+                Checking live on Solana...
               </>
             ) : (
               <>
-                Preview Solana Swap
+                Preview Order on Solana
                 <ArrowRight className="size-4" />
               </>
             )}
@@ -644,7 +643,7 @@ export default function FairPriceCard({
                   Share {asset.name} on Solana
                 </DialogTitle>
                 <DialogDescription className="text-xs">
-                  Scan with Phantom or Solflare mobile, or share this Solana Blink link anywhere.
+                  Scan with Phantom or Solflare on your phone, or share this instant buy link.
                 </DialogDescription>
               </DialogHeader>
 
@@ -670,7 +669,9 @@ export default function FairPriceCard({
               </div>
 
               <div className="flex flex-col gap-1.5">
-                <span className="text-xs font-medium text-muted-foreground">Solana Blink URL</span>
+                <span className="text-xs font-medium text-muted-foreground">
+                  Instant buy link (Solana Blink)
+                </span>
                 <div className="flex items-center gap-2 rounded-lg border border-border bg-background px-3 py-2">
                   <code className="min-w-0 flex-1 truncate font-mono text-[11px] text-foreground">
                     {blinkUrl}
@@ -748,7 +749,7 @@ export default function FairPriceCard({
                 className="border border-primary/30 bg-primary/10 text-[11px] font-semibold text-primary"
               >
                 <ShieldCheck className="size-3" />
-                {previewData.txBuilt ? 'Mainnet route verified' : 'Jupiter quote verified'}
+                {previewData.txBuilt ? 'Order verified on Solana' : 'Live Solana quote verified'}
               </Badge>
               {previewData.simulationSlot ? (
                 <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
@@ -759,9 +760,9 @@ export default function FairPriceCard({
 
             <div className="grid grid-cols-2 gap-3 text-xs">
               <div className="flex flex-col gap-0.5">
-                <span className="text-[11px] text-muted-foreground">Shares quoted</span>
+                <span className="text-[11px] text-muted-foreground">You receive</span>
                 <span className="font-mono font-semibold tabular-nums text-foreground">
-                  {formatShares(previewData.sharesOut)} {previewData.symbol}
+                  {formatShares(previewData.sharesOut)} shares of {previewData.name}
                 </span>
               </div>
               <div className="flex flex-col gap-0.5">
@@ -772,33 +773,21 @@ export default function FairPriceCard({
                     : '~0.00001 SOL'}
                 </span>
               </div>
-              <div className="flex flex-col gap-0.5">
-                <span className="text-[11px] text-muted-foreground">Transaction size</span>
-                <span className="font-mono font-semibold tabular-nums text-foreground">
-                  {previewData.txBytes ? `${previewData.txBytes} bytes (v0)` : 'Quote only'}
-                </span>
-              </div>
-              <div className="flex flex-col gap-0.5">
-                <span className="text-[11px] text-muted-foreground">Compute budget</span>
-                <span className="font-mono font-semibold tabular-nums text-foreground">
-                  {previewData.computeUnitLimit
-                    ? `${previewData.computeUnitLimit.toLocaleString('en-US')} CU`
-                    : previewData.routeLabels.join(', ') || 'Jupiter'}
-                </span>
-              </div>
             </div>
 
             <Separator />
 
-            <p className="text-[11px] leading-relaxed text-muted-foreground">
+            <p className="font-mono text-[11px] leading-relaxed text-muted-foreground">
               Route:{' '}
-              <strong className="font-medium text-foreground">
+              <span className="text-foreground">
                 {previewData.routeLabels.join(' -> ') || 'Jupiter'}
-              </strong>
-              .{' '}
-              {previewData.isDemoWallet
-                ? 'Read-only simulation with a public reference wallet.'
-                : 'Simulated for your connected Solana wallet.'}
+              </span>
+              {previewData.txBytes ? ` · ${previewData.txBytes}B v0 tx` : ''}
+              {previewData.computeUnitLimit
+                ? ` · ${previewData.computeUnitLimit.toLocaleString('en-US')} CU`
+                : ''}
+              {' · '}
+              {previewData.isDemoWallet ? 'Read-only preview' : 'Simulated for your wallet'}
             </p>
           </div>
         ) : null}

@@ -123,15 +123,15 @@ export default function TimeMachineCard({
                 <TooltipTrigger asChild>
                   <span className="inline-flex cursor-default items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground">
                     <span className={cn('size-1.5 shrink-0 rounded-full', sessionDotClass)} />
-                    <span>NYSE {marketHours.label}</span>
+                    <span>{marketHours.isRegularHours ? 'US market open' : 'US market closed'}</span>
                     <span className="font-mono text-[11px] tabular-nums opacity-80">
                       ({marketHours.nextChangeText})
                     </span>
                   </span>
                 </TooltipTrigger>
                 <TooltipContent side="bottom">
-                  Regular NYSE hours are 9:30 AM to 4:00 PM ET. Solana xStocks trade 24/7, with
-                  spreads checked live against CoinGecko.
+                  NYSE {marketHours.label} (9:30 AM to 4:00 PM ET). Fractional shares on Solana
+                  trade 24/7, and Slice checks every price live against CoinGecko.
                 </TooltipContent>
               </Tooltip>
             </div>
@@ -184,7 +184,7 @@ export default function TimeMachineCard({
               /week in {asset.name}?
             </h2>
             <p className="mt-0.5 text-xs text-muted-foreground">
-              Real CoinGecko daily closes compared against holding idle cash.
+              Real CoinGecko daily prices compared against holding cash.
             </p>
           </div>
 
@@ -250,7 +250,7 @@ export default function TimeMachineCard({
               </span>
               {sim.totalShares > 0 ? (
                 <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
-                  {formatShares(sim.totalShares)} {asset.symbol} accumulated
+                  {formatShares(sim.totalShares)} shares of {asset.name}
                 </span>
               ) : null}
             </div>
