@@ -1,18 +1,20 @@
 @import "tailwindcss";
 
 @theme inline {
-  --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, -apple-system, sans-serif;
-  --font-mono: var(--font-plex-mono), ui-monospace, SFMono-Regular, monospace;
+  --font-sans: var(--font-figtree), ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: var(--font-ibm-plex-mono), ui-monospace, SFMono-Regular, monospace;
 }
 
 :root {
-  --canvas: #FAF9F6;
-  --surface: #FFFFFF;
-  --border-subtle: #E7E4DC;
-  --ink-primary: #141716;
-  --ink-muted: #5C635F;
-  --brand: #0B6E4F;
-  --brand-hover: #095B41;
+  --canvas: #090A0C;
+  --surface: #121418;
+  --surface-raised: #181B21;
+  --border-subtle: #22262E;
+  --border-strong: #2E3440;
+  --ink-primary: #F5F6F7;
+  --ink-muted: #98A0AC;
+  --brand: #A3F000;
+  --brand-hover: #B4FF1A;
   --ease-slice: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
@@ -20,12 +22,13 @@ html {
   background-color: var(--canvas);
   color: var(--ink-primary);
   font-family: var(--font-sans);
+  color-scheme: dark;
   scroll-behavior: smooth;
 }
 
 ::selection {
-  background-color: #D8EFE5;
-  color: #0B6E4F;
+  background-color: #A3F000;
+  color: #090A0C;
 }
 
 input,
@@ -50,65 +53,57 @@ textarea {
   font-variant-numeric: tabular-nums;
 }
 
-/* Custom warm minimal scrollbar */
+/* Custom dark obsidian scrollbar */
 ::-webkit-scrollbar {
   width: 8px;
   height: 8px;
 }
 
 ::-webkit-scrollbar-track {
-  background: #FAF9F6;
+  background: #090A0C;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #D7D3C9;
+  background: #282D37;
   border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #B9B4A8;
+  background: #3B4250;
 }
 
-/* Clean custom range input styled to brand palette */
+/* Range slider themed to Set B Obsidian Modular */
 input[type="range"].slice-slider {
   -webkit-appearance: none;
   appearance: none;
   height: 6px;
   border-radius: 9999px;
-  background: #E7E4DC;
+  background: #22262E;
   cursor: pointer;
 }
 
 input[type="range"].slice-slider::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
-  width: 20px;
-  height: 20px;
+  width: 18px;
+  height: 18px;
   border-radius: 9999px;
-  background: #0B6E4F;
-  border: 2.5px solid #FFFFFF;
-  box-shadow: 0 1px 4px rgba(20, 23, 22, 0.22);
+  background: #A3F000;
+  border: 2.5px solid #090A0C;
+  box-shadow: 0 0 0 1px rgba(163, 240, 0, 0.45);
   transition: transform 160ms var(--ease-slice);
 }
 
 input[type="range"].slice-slider::-webkit-slider-thumb:hover {
-  transform: scale(1.08);
+  transform: scale(1.1);
 }
 
 input[type="range"].slice-slider::-moz-range-thumb {
-  width: 20px;
-  height: 20px;
+  width: 18px;
+  height: 18px;
   border-radius: 9999px;
-  background: #0B6E4F;
-  border: 2.5px solid #FFFFFF;
-  box-shadow: 0 1px 4px rgba(20, 23, 22, 0.22);
-}
-
-select.slice-select {
-  -webkit-appearance: none;
-  -moz-appearance: none;
-  appearance: none;
-  background-image: none;
+  background: #A3F000;
+  border: 2.5px solid #090A0C;
 }
 
 .slice-press {

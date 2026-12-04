@@ -84,7 +84,6 @@ interface SwapPreviewResponse {
 interface FairPriceCardProps {
   asset: LiveAssetQuote;
   currency: CurrencyCode;
-  fxRate: number;
   amountText: string;
   onAmountTextChange: (next: string) => void;
   payWith: 'USDC' | 'SOL';
@@ -98,7 +97,6 @@ interface FairPriceCardProps {
 export default function FairPriceCard({
   asset,
   currency,
-  fxRate,
   amountText,
   onAmountTextChange,
   payWith,
@@ -121,7 +119,6 @@ export default function FairPriceCard({
 
   const currencyCfg = CURRENCIES[currency];
   const numericAmount = Number(amountText.replace(/,/g, ''));
-  const sharePriceLocal = asset.priceUsd * fxRate;
   const currentPreviewKey = `${asset.symbol}:${currency}:${payWith}:${amountText}`;
   const previewData =
     previewState && previewState.key === currentPreviewKey ? previewState.data : null;
@@ -146,7 +143,7 @@ export default function FairPriceCard({
       width: 224,
       margin: 1,
       color: {
-        dark: '#141716',
+        dark: '#090A0C',
         light: '#FFFFFF',
       },
     })
@@ -214,22 +211,22 @@ export default function FairPriceCard({
   const verdictTone =
     verdict?.status === 'fair'
       ? {
-          box: 'border-[#BCE2D1] bg-[#ECF7F2] text-[#0B6E4F]',
-          sub: 'text-[#1E4F3D]',
-          chip: 'bg-white/80 text-[#0B6E4F] border-[#CBE6DA]',
+          box: 'border-[#A3F000]/30 bg-[#A3F000]/[0.07] text-[#C8FA5F]',
+          sub: 'text-[#C8D4BD]',
+          chip: 'bg-[#0D110A]/75 text-[#C8FA5F] border-[#A3F000]/25',
           Icon: ShieldCheck,
         }
       : verdict?.status === 'overpriced'
       ? {
-          box: 'border-[#F0B9B0] bg-[#FCECE9] text-[#B02514]',
-          sub: 'text-[#7C2014]',
-          chip: 'bg-white/80 text-[#B02514] border-[#F0C4BC]',
+          box: 'border-[#FF635C]/35 bg-[#FF635C]/[0.09] text-[#FF857F]',
+          sub: 'text-[#E7C2C0]',
+          chip: 'bg-[#190D0D]/80 text-[#FFA39E] border-[#FF635C]/30',
           Icon: AlertTriangle,
         }
       : {
-          box: 'border-[#EED4A2] bg-[#FDF4E3] text-[#8A4F0E]',
-          sub: 'text-[#6C4212]',
-          chip: 'bg-white/80 text-[#8A4F0E] border-[#ECD5A8]',
+          box: 'border-[#F5B32E]/30 bg-[#F5B32E]/[0.08] text-[#F7CA6B]',
+          sub: 'text-[#DCD2BE]',
+          chip: 'bg-[#17130B]/80 text-[#F7CA6B] border-[#F5B32E]/25',
           Icon: Clock,
         };
 
@@ -244,84 +241,52 @@ export default function FairPriceCard({
   return (
     <section
       aria-label="Fair price calculator"
-      className="rounded-2xl border border-[#E7E4DC] bg-white p-5 sm:p-8"
+      className="rounded-2xl border border-[#22262E] bg-[#121418] p-5 sm:p-6 lg:sticky lg:top-[84px]"
     >
-      {/* Card Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          {asset.imageUrl ? (
-            /* eslint-disable-next-line @next/next/no-img-element */
-            <img
-              src={asset.imageUrl}
-              alt={`${asset.name} logo`}
-              width={40}
-              height={40}
-              referrerPolicy="no-referrer"
-              className="h-10 w-10 rounded-full border border-[#ECE9E1] bg-white object-cover"
-            />
-          ) : (
-            <span
-              className="flex h-10 w-10 items-center justify-center rounded-full text-sm font-bold text-white"
-              style={{ backgroundColor: asset.accentHex }}
-            >
-              {asset.name.slice(0, 2).toUpperCase()}
-            </span>
-          )}
-          <div>
-            <h1 className="text-xl font-bold tracking-[-0.025em] text-[#141716] sm:text-2xl">
-              Buy a slice of {asset.name}
-            </h1>
-            <p className="text-xs text-[#5C635F] sm:text-sm">{asset.shortDesc}</p>
-          </div>
-        </div>
-
-        <div className="text-left sm:text-right">
-          <div className="text-xs text-[#5C635F]">1 full share</div>
-          <div className="font-mono text-base font-semibold tabular-nums text-[#141716]">
-            {formatFiat(sharePriceLocal, currency)}
-            {currency !== 'USD' ? (
-              <span className="ml-1.5 text-xs font-normal text-[#5C635F]">
-                ({formatFiat(asset.priceUsd, 'USD')})
-              </span>
-            ) : null}
-          </div>
+      {/* Ticket Header */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-base font-bold tracking-[-0.02em] text-[#F5F6F7]">
+          Buy a slice of {asset.name}
+        </h2>
+        <div className="inline-flex items-center rounded-full border border-[#242933] bg-[#0B0C0F] p-0.5 text-[11px]">
+          <button
+            type="button"
+            onClick={() => onPayWithChange('USDC')}
+            className={`slice-press rounded-full px-2.5 py-1 font-semibold ${
+              payWith === 'USDC'
+                ? 'bg-[#20242D] text-[#F5F6F7]'
+                : 'text-[#98A0AC] hover:text-[#F5F6F7]'
+            }`}
+          >
+            Pay with USDC
+          </button>
+          <button
+            type="button"
+            onClick={() => onPayWithChange('SOL')}
+            className={`slice-press rounded-full px-2.5 py-1 font-semibold ${
+              payWith === 'SOL'
+                ? 'bg-[#20242D] text-[#F5F6F7]'
+                : 'text-[#98A0AC] hover:text-[#F5F6F7]'
+            }`}
+          >
+            Pay with SOL
+          </button>
         </div>
       </div>
 
-      {/* Amount Input & Controls */}
-      <div className="mt-6">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <label htmlFor="slice-amount-input" className="text-xs font-medium text-[#5C635F]">
+      {/* Amount Input */}
+      <div className="mt-4">
+        <div className="flex items-center justify-between text-xs text-[#98A0AC]">
+          <label htmlFor="slice-amount-input" className="font-medium">
             You spend ({currencyCfg.name})
           </label>
-          <div className="inline-flex items-center rounded-full border border-[#E7E4DC] bg-[#FAF9F6] p-0.5 text-xs">
-            <button
-              type="button"
-              onClick={() => onPayWithChange('USDC')}
-              className={`slice-press rounded-full px-3 py-1 font-semibold ${
-                payWith === 'USDC'
-                  ? 'bg-white text-[#141716] border border-[#E2DFD6]'
-                  : 'text-[#5C635F] hover:text-[#141716]'
-              }`}
-            >
-              Pay with USDC
-            </button>
-            <button
-              type="button"
-              onClick={() => onPayWithChange('SOL')}
-              className={`slice-press rounded-full px-3 py-1 font-semibold ${
-                payWith === 'SOL'
-                  ? 'bg-white text-[#141716] border border-[#E2DFD6]'
-                  : 'text-[#5C635F] hover:text-[#141716]'
-              }`}
-            >
-              Pay with SOL
-            </button>
-          </div>
+          <span className="font-mono tabular-nums">
+            {quote ? `≈ ${formatFiat(quote.amountUsd, 'USD')}` : ''}
+          </span>
         </div>
 
-        <div className="mt-2 flex items-center rounded-xl border border-[#D9D5CB] bg-[#FAF9F6] px-4 py-3 transition-shadow focus-within:border-[#0B6E4F] focus-within:bg-white focus-within:ring-2 focus-within:ring-[#0B6E4F]/20">
-          <span className="mr-2 font-mono text-2xl font-semibold text-[#5C635F] sm:text-3xl">
+        <div className="mt-2 flex items-center rounded-xl border border-[#282D37] bg-[#0B0C0F] px-3.5 py-3 transition-shadow focus-within:border-[#A3F000] focus-within:ring-2 focus-within:ring-[#A3F000]/20">
+          <span className="mr-2 font-mono text-2xl font-semibold text-[#8E96A4] sm:text-3xl">
             {currencyCfg.symbol}
           </span>
           <input
@@ -334,14 +299,14 @@ export default function FairPriceCard({
               onAmountTextChange(cleaned);
             }}
             placeholder={String(currencyCfg.defaultAmount)}
-            className="w-full bg-transparent font-mono text-3xl font-semibold tracking-[-0.02em] tabular-nums text-[#141716] outline-none focus-visible:outline-none sm:text-4xl"
+            className="w-full bg-transparent font-mono text-3xl font-semibold tracking-[-0.02em] tabular-nums text-[#F5F6F7] outline-none focus-visible:outline-none sm:text-4xl"
           />
-          <span className="ml-2 font-mono text-xs font-semibold text-[#5C635F]">
+          <span className="ml-2 font-mono text-xs font-semibold text-[#8E96A4]">
             {currency}
           </span>
         </div>
 
-        <div className="mt-3 flex flex-wrap items-center gap-2">
+        <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
           {currencyCfg.presets.map((preset) => {
             const isSelected = Math.abs(numericAmount - preset) < 0.001;
             return (
@@ -349,98 +314,97 @@ export default function FairPriceCard({
                 key={preset}
                 type="button"
                 onClick={() => onAmountTextChange(String(preset))}
-                className={`slice-press rounded-full border px-3.5 py-1.5 font-mono text-xs font-semibold tabular-nums ${
+                className={`slice-press rounded-full border px-3 py-1 font-mono text-xs font-semibold tabular-nums ${
                   isSelected
-                    ? 'border-[#0B6E4F] bg-[#0B6E4F] text-white'
-                    : 'border-[#E2DFD6] bg-white text-[#141716] hover:border-[#0B6E4F] hover:text-[#0B6E4F]'
+                    ? 'border-[#A3F000] bg-[#A3F000] text-[#090A0C]'
+                    : 'border-[#262B34] bg-[#181B21] text-[#D8DCE3] hover:border-[#3E4656] hover:text-[#F5F6F7]'
                 }`}
               >
                 {formatFiat(preset, currency, { decimals: 0 })}
               </button>
             );
           })}
-          <span className="ml-auto font-mono text-xs tabular-nums text-[#5C635F]">
-            {quote ? `≈ ${formatFiat(quote.amountUsd, 'USD')}` : ''}
-          </span>
         </div>
       </div>
 
-      {/* Live Output Strip */}
-      <div className="mt-5 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-[#ECE9E1] bg-[#FAF9F6] px-4 py-4">
+      {/* Estimated Shares Readout */}
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#1E222B] bg-[#0B0C0F] px-3.5 py-3.5">
         <div>
-          <div className="text-xs font-medium text-[#5C635F]">Estimated shares received</div>
-          <div className="mt-0.5 flex items-baseline gap-2">
+          <div className="text-[11px] font-medium text-[#98A0AC]">Estimated shares received</div>
+          <div className="mt-0.5 flex items-baseline gap-1.5">
             {quoteLoading && !quote ? (
-              <span className="inline-flex items-center gap-2 text-base font-medium text-[#5C635F]">
-                <Loader2 className="h-4 w-4 animate-spin" />
+              <span className="inline-flex items-center gap-2 text-sm font-medium text-[#98A0AC]">
+                <Loader2 className="h-4 w-4 animate-spin text-[#A3F000]" />
                 Checking live Solana routes...
               </span>
             ) : quote ? (
               <>
-                <span className="font-mono text-2xl font-bold tracking-[-0.02em] tabular-nums text-[#141716] sm:text-3xl">
+                <span className="font-mono text-2xl font-bold tracking-[-0.02em] tabular-nums text-[#F5F6F7]">
                   {formatShares(quote.sharesOut)}
                 </span>
-                <span className="text-sm font-semibold text-[#141716]">
+                <span className="text-xs font-semibold text-[#D8DCE3]">
                   shares of {asset.name}
                 </span>
               </>
             ) : (
-              <span className="text-sm text-[#5C635F]">Enter an amount to check shares</span>
+              <span className="text-xs text-[#98A0AC]">Enter an amount to check shares</span>
             )}
           </div>
         </div>
 
         {quote ? (
-          <div className="flex flex-col items-start gap-0.5 text-xs text-[#5C635F] sm:items-end">
-            <span className="font-mono tabular-nums">
-              Paying {quote.payWith === 'SOL' ? `${quote.inputHuman.toFixed(4)} SOL` : `${quote.inputHuman.toFixed(2)} USDC`}
+          <div className="flex flex-col items-start gap-0.5 text-[11px] text-[#98A0AC] sm:items-end">
+            <span className="font-mono tabular-nums text-[#D8DCE3]">
+              {quote.payWith === 'SOL'
+                ? `${quote.inputHuman.toFixed(4)} SOL`
+                : `${quote.inputHuman.toFixed(2)} USDC`}
             </span>
             <span className="font-mono tabular-nums">
-              Solana network fee ~{formatFiat(quote.estimatedNetworkFeeLocal, currency)}
+              Solana fee ~{formatFiat(quote.estimatedNetworkFeeLocal, currency)}
             </span>
           </div>
         ) : null}
       </div>
 
-      {/* Fair Price Shield Banner */}
+      {/* Fair Price Shield Panel */}
       <div className="mt-4">
         {quoteError ? (
-          <div className="rounded-xl border border-[#F0B9B0] bg-[#FCECE9] px-4 py-3.5 text-sm text-[#B02514]">
+          <div className="rounded-xl border border-[#FF635C]/35 bg-[#FF635C]/10 px-3.5 py-3 text-xs text-[#FFA39E]">
             {quoteError}
           </div>
         ) : verdict ? (
-          <div className={`rounded-xl border px-4 py-4 ${verdictTone.box}`}>
-            <div className="flex items-start gap-3">
-              <verdictTone.Icon className="mt-0.5 h-5 w-5 shrink-0" />
+          <div className={`rounded-xl border px-3.5 py-3.5 ${verdictTone.box}`}>
+            <div className="flex items-start gap-2.5">
+              <verdictTone.Icon className="mt-0.5 h-4 w-4 shrink-0" />
               <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="text-sm font-bold">{verdict.headline}</p>
-                  <span className="font-mono text-xs font-semibold tabular-nums">
+                <div className="flex flex-wrap items-center justify-between gap-1.5">
+                  <p className="text-xs font-bold sm:text-[13px]">{verdict.headline}</p>
+                  <span className="font-mono text-[11px] font-semibold tabular-nums">
                     {verdict.spreadPct >= 0 ? '+' : ''}
-                    {verdict.spreadPct.toFixed(2)}% vs global price
+                    {verdict.spreadPct.toFixed(2)}% vs global
                   </span>
                 </div>
-                <p className={`mt-1 text-xs leading-relaxed sm:text-[13px] ${verdictTone.sub}`}>
+                <p className={`mt-1 text-xs leading-relaxed ${verdictTone.sub}`}>
                   {verdict.status === 'caution' &&
                   !quote.marketHours.isRegularHours &&
                   verdict.spreadPct <= 0.6
-                    ? `US markets are currently closed (${quote.marketHours.nextChangeText}), yet your best Solana route stays tight at ${formatPct(
+                    ? `US markets are closed (${quote.marketHours.nextChangeText}), yet your best Solana route stays tight at ${formatPct(
                         verdict.spreadPct
-                      )} versus the CoinGecko reference price.`
+                      )} versus CoinGecko.`
                     : verdict.summary}
                 </p>
 
-                <div className="mt-3 flex flex-wrap items-center gap-2">
+                <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
                   {verdict.extraCostLocal > 0.01 ? (
                     <span
-                      className={`inline-flex items-center rounded-full border px-2.5 py-1 font-mono text-[11px] font-medium tabular-nums ${verdictTone.chip}`}
+                      className={`inline-flex items-center rounded-lg border px-2.5 py-1 font-mono text-[11px] font-medium tabular-nums ${verdictTone.chip}`}
                     >
                       Spread cost: {formatFiat(verdict.extraCostLocal, currency)}
                     </span>
                   ) : null}
                   {verdict.savedVsWorstPoolLocal >= 1 ? (
                     <span
-                      className={`inline-flex items-center rounded-full border px-2.5 py-1 font-mono text-[11px] font-medium tabular-nums ${verdictTone.chip}`}
+                      className={`inline-flex items-center rounded-lg border px-2.5 py-1 font-mono text-[11px] font-medium tabular-nums ${verdictTone.chip}`}
                     >
                       Avoided +{verdict.thinPoolTrapPct.toFixed(1)}% thin pool (saved{' '}
                       {formatFiat(verdict.savedVsWorstPoolLocal, currency)})
@@ -448,9 +412,9 @@ export default function FairPriceCard({
                   ) : null}
                   {verdict.savedVsBankWireLocal > 1 ? (
                     <span
-                      className={`inline-flex items-center rounded-full border px-2.5 py-1 font-mono text-[11px] font-medium tabular-nums ${verdictTone.chip}`}
+                      className={`inline-flex items-center rounded-lg border px-2.5 py-1 font-mono text-[11px] font-medium tabular-nums ${verdictTone.chip}`}
                     >
-                      Saves ~{formatFiat(verdict.savedVsBankWireLocal, currency)} vs $25 bank wire
+                      Saves ~{formatFiat(verdict.savedVsBankWireLocal, currency)} vs $25 wire
                     </span>
                   ) : null}
                 </div>
@@ -462,7 +426,7 @@ export default function FairPriceCard({
                       onClick={() =>
                         onAmountTextChange(String(Math.round(verdict.recommendedSafeSplitLocal!)))
                       }
-                      className="slice-press inline-flex items-center gap-1.5 rounded-full bg-[#B02514] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#931E10]"
+                      className="slice-press inline-flex items-center gap-1.5 rounded-full bg-[#FF635C] px-3.5 py-1.5 text-xs font-bold text-[#090A0C] hover:bg-[#FF7D77]"
                     >
                       Use safer split ({formatFiat(verdict.recommendedSafeSplitLocal, currency)})
                       <ArrowRight className="h-3.5 w-3.5" />
@@ -472,8 +436,8 @@ export default function FairPriceCard({
               </div>
             </div>
 
-            {/* Expandable proof drawer */}
-            <div className="mt-3 border-t border-black/10 pt-2.5">
+            {/* Expandable Proof Disclosure */}
+            <div className="mt-3 border-t border-white/10 pt-2.5">
               <button
                 type="button"
                 onClick={() => setProofOpen((v) => !v)}
@@ -489,53 +453,53 @@ export default function FairPriceCard({
               </button>
 
               {proofOpen ? (
-                <div className="mt-3 grid gap-2.5 rounded-lg bg-white/85 p-3 text-xs text-[#141716] sm:grid-cols-3">
-                  <div>
-                    <div className="text-[11px] text-[#5C635F]">CoinGecko global price</div>
-                    <div className="mt-0.5 font-mono font-semibold tabular-nums">
+                <div className="mt-2.5 grid gap-2 rounded-lg border border-white/10 bg-[#0B0C0F]/90 p-3 text-xs text-[#F5F6F7]">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className="text-[11px] text-[#98A0AC]">CoinGecko global price</span>
+                    <span className="font-mono font-semibold tabular-nums">
                       {formatFiat(quote.referenceUsd, 'USD')}
                       {currency !== 'USD' ? ` (${formatFiat(quote.referenceLocal, currency)})` : ''}
-                    </div>
+                    </span>
                   </div>
-                  <div>
-                    <div className="text-[11px] text-[#5C635F]">Best Solana route price</div>
-                    <div className="mt-0.5 font-mono font-semibold tabular-nums">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className="text-[11px] text-[#98A0AC]">Best Solana route</span>
+                    <span className="text-right font-mono font-semibold tabular-nums">
                       {formatFiat(quote.effectiveExecutionUsd, 'USD')} via{' '}
                       {quote.jupiterRouteLabels.join(' + ') || 'Jupiter'}
-                    </div>
+                    </span>
                   </div>
-                  <div>
-                    <div className="text-[11px] text-[#5C635F]">Solana pools scanned</div>
-                    <div className="mt-0.5 font-mono font-semibold tabular-nums">
-                      {quote.proof.poolsCompared} live pools
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className="text-[11px] text-[#98A0AC]">Solana pools scanned</span>
+                    <span className="font-mono font-semibold tabular-nums">
+                      {quote.proof.poolsCompared} pools
                       {quote.proof.bestPool
-                        ? ` (top depth $${Math.round(quote.proof.bestPool.reserveUsd).toLocaleString(
+                        ? ` ($${Math.round(quote.proof.bestPool.reserveUsd).toLocaleString(
                             'en-US'
-                          )})`
+                          )} top depth)`
                         : ''}
-                    </div>
+                    </span>
                   </div>
                 </div>
               ) : null}
             </div>
           </div>
         ) : (
-          <div className="h-24 animate-pulse rounded-xl border border-[#ECE9E1] bg-[#FAF9F6]" />
+          <div className="h-24 animate-pulse rounded-xl border border-[#1E222B] bg-[#0B0C0F]" />
         )}
       </div>
 
       {/* Primary Consumer Actions */}
-      <div className="mt-5 flex flex-col gap-2.5 sm:flex-row">
+      <div className="mt-4 flex flex-col gap-2 sm:flex-row">
         <button
           type="button"
           onClick={handlePreviewSwap}
           disabled={previewLoading || !quote || !Number.isFinite(numericAmount) || numericAmount <= 0}
-          className="slice-press inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#0B6E4F] px-5 py-3.5 text-sm font-semibold text-white hover:bg-[#095B41] disabled:cursor-not-allowed disabled:opacity-60"
+          className="slice-press inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#A3F000] px-4 py-3.5 text-sm font-bold text-[#090A0C] hover:bg-[#B4FF1A] disabled:cursor-not-allowed disabled:opacity-50"
         >
           {previewLoading ? (
             <>
               <Loader2 className="h-4 w-4 animate-spin" />
-              Simulating on Solana mainnet...
+              Simulating on mainnet...
             </>
           ) : (
             <>
@@ -549,7 +513,7 @@ export default function FairPriceCard({
           type="button"
           onClick={() => setShareOpen(true)}
           disabled={!quote}
-          className="slice-press inline-flex items-center justify-center gap-2 rounded-xl border border-[#D9D5CB] bg-white px-5 py-3.5 text-sm font-semibold text-[#141716] hover:border-[#0B6E4F] hover:text-[#0B6E4F] disabled:opacity-60"
+          className="slice-press inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#2A303B] bg-[#181B21] px-4 py-3.5 text-sm font-semibold text-[#F5F6F7] hover:border-[#A3F000] hover:text-[#A3F000] disabled:opacity-50"
         >
           <QrCode className="h-4 w-4" />
           Share / QR
@@ -558,53 +522,51 @@ export default function FairPriceCard({
 
       {/* Inline Mainnet Swap Simulation Proof */}
       {previewError ? (
-        <div className="mt-4 rounded-xl border border-[#F0B9B0] bg-[#FCECE9] px-4 py-3 text-xs text-[#B02514]">
+        <div className="mt-3 rounded-xl border border-[#FF635C]/35 bg-[#FF635C]/10 px-3.5 py-2.5 text-xs text-[#FFA39E]">
           {previewError}
         </div>
       ) : null}
 
       {previewData ? (
-        <div className="mt-4 rounded-xl border border-[#CBE6DA] bg-[#FAF9F6] p-4">
+        <div className="mt-4 rounded-xl border border-[#A3F000]/25 bg-[#0B0C0F] p-3.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-sm font-semibold text-[#0B6E4F]">
+            <div className="flex items-center gap-1.5 text-xs font-bold text-[#A3F000]">
               <ShieldCheck className="h-4 w-4" />
               <span>
-                {previewData.txBuilt
-                  ? 'Solana mainnet route verified'
-                  : 'Jupiter quote verified'}
+                {previewData.txBuilt ? 'Mainnet route verified' : 'Jupiter quote verified'}
               </span>
             </div>
             {previewData.simulationSlot ? (
-              <span className="font-mono text-xs tabular-nums text-[#5C635F]">
+              <span className="font-mono text-[11px] tabular-nums text-[#98A0AC]">
                 Slot #{previewData.simulationSlot.toLocaleString('en-US')}
               </span>
             ) : null}
           </div>
 
-          <div className="mt-3 grid grid-cols-2 gap-3 text-xs sm:grid-cols-4">
+          <div className="mt-3 grid grid-cols-2 gap-2.5 text-xs">
             <div>
-              <div className="text-[#5C635F]">Shares quoted</div>
-              <div className="mt-0.5 font-mono font-semibold tabular-nums text-[#141716]">
+              <div className="text-[11px] text-[#98A0AC]">Shares quoted</div>
+              <div className="mt-0.5 font-mono font-semibold tabular-nums text-[#F5F6F7]">
                 {formatShares(previewData.sharesOut)} {previewData.symbol}
               </div>
             </div>
             <div>
-              <div className="text-[#5C635F]">Network fee</div>
-              <div className="mt-0.5 font-mono font-semibold tabular-nums text-[#141716]">
+              <div className="text-[11px] text-[#98A0AC]">Network fee</div>
+              <div className="mt-0.5 font-mono font-semibold tabular-nums text-[#F5F6F7]">
                 {typeof previewData.networkFeeLocal === 'number'
                   ? formatFiat(previewData.networkFeeLocal, currency)
                   : '~0.00001 SOL'}
               </div>
             </div>
             <div>
-              <div className="text-[#5C635F]">Transaction size</div>
-              <div className="mt-0.5 font-mono font-semibold tabular-nums text-[#141716]">
+              <div className="text-[11px] text-[#98A0AC]">Transaction size</div>
+              <div className="mt-0.5 font-mono font-semibold tabular-nums text-[#F5F6F7]">
                 {previewData.txBytes ? `${previewData.txBytes} bytes (v0)` : 'Quote only'}
               </div>
             </div>
             <div>
-              <div className="text-[#5C635F]">Compute budget</div>
-              <div className="mt-0.5 font-mono font-semibold tabular-nums text-[#141716]">
+              <div className="text-[11px] text-[#98A0AC]">Compute budget</div>
+              <div className="mt-0.5 font-mono font-semibold tabular-nums text-[#F5F6F7]">
                 {previewData.computeUnitLimit
                   ? `${previewData.computeUnitLimit.toLocaleString('en-US')} CU`
                   : previewData.routeLabels.join(', ') || 'Jupiter'}
@@ -612,11 +574,15 @@ export default function FairPriceCard({
             </div>
           </div>
 
-          <p className="mt-3 text-xs text-[#5C635F]">
-            Route: <strong className="text-[#141716]">{previewData.routeLabels.join(' -> ') || 'Jupiter'}</strong>.{' '}
+          <p className="mt-2.5 text-[11px] leading-relaxed text-[#98A0AC]">
+            Route:{' '}
+            <strong className="text-[#F5F6F7]">
+              {previewData.routeLabels.join(' -> ') || 'Jupiter'}
+            </strong>
+            .{' '}
             {previewData.isDemoWallet
-              ? 'Simulated read-only with a public reference wallet. Connect Phantom or Solflare to preview with your own balances.'
-              : 'Simulated cleanly for your connected Solana wallet.'}
+              ? 'Read-only simulation with a public reference wallet.'
+              : 'Simulated for your connected Solana wallet.'}
           </p>
         </div>
       ) : null}
@@ -624,39 +590,39 @@ export default function FairPriceCard({
       {/* Share / Solana Pay QR + Blink Modal */}
       {shareOpen ? (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs"
           onClick={() => setShareOpen(false)}
           role="dialog"
           aria-modal="true"
           aria-labelledby="slice-share-title"
         >
           <div
-            className="w-full max-w-md rounded-2xl border border-[#E7E4DC] bg-white p-6"
+            className="w-full max-w-md rounded-2xl border border-[#262B34] bg-[#121418] p-6 shadow-[0_24px_60px_rgba(0,0,0,0.65)]"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-3">
               <div>
                 <h3
                   id="slice-share-title"
-                  className="text-lg font-bold tracking-[-0.02em] text-[#141716]"
+                  className="text-lg font-bold tracking-[-0.02em] text-[#F5F6F7]"
                 >
                   Share {asset.name} on Solana
                 </h3>
-                <p className="mt-0.5 text-xs text-[#5C635F]">
-                  Scan with a Solana Pay mobile wallet or share the Blink URL anywhere.
+                <p className="mt-0.5 text-xs text-[#98A0AC]">
+                  Scan with Phantom or Solflare mobile, or share the Solana Blink URL anywhere.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setShareOpen(false)}
                 aria-label="Close share dialog"
-                className="rounded-lg p-1.5 text-[#5C635F] hover:bg-[#FAF9F6] hover:text-[#141716]"
+                className="rounded-lg p-1.5 text-[#98A0AC] hover:bg-[#1B1F27] hover:text-[#F5F6F7]"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
-            <div className="mt-5 flex flex-col items-center rounded-xl border border-[#ECE9E1] bg-[#FAF9F6] p-5">
+            <div className="mt-5 flex flex-col items-center rounded-xl border border-[#22262E] bg-[#0B0C0F] p-5">
               {qrDataUrl ? (
                 /* eslint-disable-next-line @next/next/no-img-element */
                 <img
@@ -664,15 +630,15 @@ export default function FairPriceCard({
                   alt={`Solana Pay QR code to buy ${asset.name}`}
                   width={196}
                   height={196}
-                  className="h-[196px] w-[196px] rounded-xl border border-[#E7E4DC] bg-white p-2"
+                  className="h-[196px] w-[196px] rounded-xl bg-white p-2.5"
                 />
               ) : (
-                <div className="flex h-[196px] w-[196px] items-center justify-center rounded-xl border border-[#E7E4DC] bg-white text-xs text-[#5C635F]">
+                <div className="flex h-[196px] w-[196px] items-center justify-center rounded-xl bg-white text-xs text-[#090A0C]">
                   Generating QR...
                 </div>
               )}
-              <div className="mt-3 text-center text-xs text-[#5C635F]">
-                <span className="font-semibold text-[#141716]">
+              <div className="mt-3 text-center text-xs text-[#98A0AC]">
+                <span className="font-mono font-semibold text-[#F5F6F7]">
                   {quote ? formatFiat(quote.amountLocal, currency) : ''}
                 </span>{' '}
                 into {asset.name} ({asset.symbol}) via Jupiter
@@ -681,15 +647,15 @@ export default function FairPriceCard({
 
             <div className="mt-4 space-y-2.5">
               <div>
-                <div className="mb-1 text-xs font-medium text-[#5C635F]">Solana Blink URL</div>
-                <div className="flex items-center gap-2 rounded-xl border border-[#E2DFD6] bg-[#FAF9F6] px-3 py-2">
-                  <code className="min-w-0 flex-1 truncate font-mono text-[11px] text-[#141716]">
+                <div className="mb-1 text-xs font-medium text-[#98A0AC]">Solana Blink URL</div>
+                <div className="flex items-center gap-2 rounded-xl border border-[#262B34] bg-[#0B0C0F] px-3 py-2">
+                  <code className="min-w-0 flex-1 truncate font-mono text-[11px] text-[#F5F6F7]">
                     {blinkUrl}
                   </code>
                   <button
                     type="button"
                     onClick={() => handleCopy(blinkUrl, 'blink')}
-                    className="slice-press inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#0B6E4F] px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-[#095B41]"
+                    className="slice-press inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#A3F000] px-2.5 py-1.5 text-xs font-bold text-[#090A0C] hover:bg-[#B4FF1A]"
                   >
                     {copiedKey === 'blink' ? (
                       <>
@@ -708,11 +674,11 @@ export default function FairPriceCard({
                 <button
                   type="button"
                   onClick={() => handleCopy(receiptText, 'receipt')}
-                  className="slice-press inline-flex items-center gap-1.5 rounded-lg border border-[#D9D5CB] bg-white px-3 py-2 text-xs font-semibold text-[#141716] hover:border-[#0B6E4F] hover:text-[#0B6E4F]"
+                  className="slice-press inline-flex items-center gap-1.5 rounded-lg border border-[#2A303B] bg-[#181B21] px-3 py-2 text-xs font-semibold text-[#F5F6F7] hover:border-[#A3F000] hover:text-[#A3F000]"
                 >
                   {copiedKey === 'receipt' ? (
                     <>
-                      <Check className="h-3.5 w-3.5 text-[#0B6E4F]" /> Receipt copied
+                      <Check className="h-3.5 w-3.5 text-[#A3F000]" /> Receipt copied
                     </>
                   ) : (
                     <>
@@ -725,7 +691,7 @@ export default function FairPriceCard({
                   href={`https://dial.to/?action=${encodeURIComponent(solanaPayUri)}`}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-[#0B6E4F] hover:underline"
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-[#A3F000] underline-offset-4 hover:underline"
                 >
                   Open in dial.to
                   <ExternalLink className="h-3.5 w-3.5" />

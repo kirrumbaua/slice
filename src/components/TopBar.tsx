@@ -58,36 +58,38 @@ export default function TopBar({
   const activeCurrency = CURRENCIES[currency];
 
   const dotClass = marketHours.isRegularHours
-    ? 'bg-[#0B6E4F]'
+    ? 'bg-[#A3F000]'
     : marketHours.status === 'weekend'
-    ? 'bg-[#B02514]'
-    : 'bg-[#B56B14]';
+    ? 'bg-[#FF635C]'
+    : 'bg-[#F5B32E]';
 
-  const pillBg = marketHours.isRegularHours
-    ? 'bg-[#ECF7F2] text-[#0B6E4F] border-[#CBE6DA]'
-    : 'bg-[#FDF4E3] text-[#8A4F0E] border-[#EED9B1]';
+  const pillTone = marketHours.isRegularHours
+    ? 'bg-[#A3F000]/10 text-[#C8FA5F] border-[#A3F000]/25'
+    : marketHours.status === 'weekend'
+    ? 'bg-[#FF635C]/10 text-[#FF9B96] border-[#FF635C]/25'
+    : 'bg-[#F5B32E]/10 text-[#F7CA6B] border-[#F5B32E]/25';
 
   return (
-    <header className="w-full border-b border-[#E7E4DC] bg-[#FAF9F6]/95 backdrop-blur-xs sm:sticky sm:top-0 sm:z-30">
-      <div className="mx-auto max-w-[920px] px-4 py-3 sm:px-6 sm:py-3.5">
+    <header className="w-full border-b border-[#1D2028] bg-[#090A0C]/92 backdrop-blur-md sm:sticky sm:top-0 sm:z-30">
+      <div className="mx-auto max-w-[1200px] px-4 py-3 sm:px-6 sm:py-3.5">
         <div className="flex items-center justify-between gap-2.5">
           <div className="flex items-center gap-2.5">
             <SliceMark size={26} />
-            <span className="text-[19px] font-bold tracking-[-0.03em] text-[#141716] sm:text-[20px]">
-              Slice
+            <span className="text-[22px] font-extrabold leading-none tracking-[-0.04em] text-[#F5F6F7]">
+              slice
             </span>
           </div>
 
           <div className="flex items-center gap-2 sm:gap-2.5">
             <div
-              className={`hidden items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-medium sm:inline-flex ${pillBg}`}
+              className={`hidden items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-medium sm:inline-flex ${pillTone}`}
               title="New York Stock Exchange regular trading hours (9:30 AM to 4:00 PM ET)"
             >
               <span className={`h-2 w-2 rounded-full ${dotClass}`} />
               <span>{marketHours.label}</span>
               <span className="inline-flex items-center gap-1 opacity-85">
                 <Clock className="h-3 w-3" />
-                <span className="tabular-nums">{marketHours.nextChangeText}</span>
+                <span className="font-mono tabular-nums">{marketHours.nextChangeText}</span>
               </span>
             </div>
 
@@ -98,14 +100,14 @@ export default function TopBar({
                 aria-haspopup="listbox"
                 aria-expanded={menuOpen}
                 onClick={() => setMenuOpen((v) => !v)}
-                className="slice-press inline-flex h-9 items-center gap-1.5 rounded-full border border-[#D9D5CB] bg-white px-3 text-xs font-semibold text-[#141716] hover:border-[#BDB8AC]"
+                className="slice-press inline-flex h-9 items-center gap-1.5 rounded-full border border-[#262B34] bg-[#121418] px-3 text-xs font-semibold text-[#F5F6F7] hover:border-[#3C4352]"
               >
-                <Globe className="h-3.5 w-3.5 text-[#5C635F]" />
-                <span>
+                <Globe className="h-3.5 w-3.5 text-[#98A0AC]" />
+                <span className="font-mono">
                   {activeCurrency.code} ({activeCurrency.symbol})
                 </span>
                 <ChevronDown
-                  className={`h-3.5 w-3.5 text-[#5C635F] transition-transform duration-150 ${
+                  className={`h-3.5 w-3.5 text-[#98A0AC] transition-transform duration-150 ${
                     menuOpen ? 'rotate-180' : ''
                   }`}
                 />
@@ -115,7 +117,7 @@ export default function TopBar({
                 <div
                   role="listbox"
                   aria-label="Choose local currency"
-                  className="absolute right-0 z-40 mt-1.5 w-48 rounded-2xl border border-[#E7E4DC] bg-white p-1.5 shadow-[0_8px_24px_rgba(20,23,22,0.08)]"
+                  className="absolute right-0 z-40 mt-2 w-52 rounded-2xl border border-[#262B34] bg-[#121418] p-1.5 shadow-[0_14px_36px_rgba(0,0,0,0.55)]"
                 >
                   {CURRENCY_LIST.map((item) => {
                     const selected = item.code === currency;
@@ -131,18 +133,18 @@ export default function TopBar({
                         }}
                         className={`flex w-full items-center justify-between rounded-xl px-2.5 py-2 text-left text-xs transition-colors ${
                           selected
-                            ? 'bg-[#ECF7F2] font-semibold text-[#0B6E4F]'
-                            : 'text-[#141716] hover:bg-[#FAF9F6]'
+                            ? 'bg-[#A3F000]/14 font-semibold text-[#A3F000]'
+                            : 'text-[#F5F6F7] hover:bg-[#1B1F27]'
                         }`}
                       >
                         <span>
                           <span className="font-mono font-semibold">{item.code}</span>{' '}
-                          <span className="text-[#5C635F]">({item.symbol})</span>
+                          <span className="text-[#98A0AC]">({item.symbol})</span>
                         </span>
                         {selected ? (
-                          <Check className="h-3.5 w-3.5 text-[#0B6E4F]" />
+                          <Check className="h-3.5 w-3.5 text-[#A3F000]" />
                         ) : (
-                          <span className="truncate pl-2 text-[11px] text-[#5C635F]">
+                          <span className="truncate pl-2 text-[11px] text-[#98A0AC]">
                             {item.name.split(' ').slice(-1)[0]}
                           </span>
                         )}
@@ -158,12 +160,12 @@ export default function TopBar({
                 type="button"
                 onClick={onWalletDisconnect}
                 title="Click to disconnect Solana wallet"
-                className="slice-press inline-flex h-9 items-center gap-1.5 rounded-full border border-[#CBE6DA] bg-[#ECF7F2] px-3 text-xs font-semibold text-[#0B6E4F] hover:bg-[#E0F2EA]"
+                className="slice-press inline-flex h-9 items-center gap-1.5 rounded-full border border-[#A3F000]/35 bg-[#A3F000]/12 px-3 text-xs font-semibold text-[#A3F000] hover:bg-[#A3F000]/20"
               >
                 <Wallet className="h-3.5 w-3.5" />
                 <span className="font-mono tabular-nums">{shortenAddress(walletAddress)}</span>
                 {walletBalances ? (
-                  <span className="hidden font-mono tabular-nums text-[#141716] sm:inline">
+                  <span className="hidden font-mono tabular-nums text-[#F5F6F7] sm:inline">
                     ${walletBalances.usdcBalance.toFixed(2)} USDC
                   </span>
                 ) : null}
@@ -173,7 +175,7 @@ export default function TopBar({
                 type="button"
                 disabled={walletConnecting}
                 onClick={onWalletClick}
-                className="slice-press inline-flex h-9 items-center gap-1.5 rounded-full border border-[#D9D5CB] bg-white px-3 text-xs font-semibold text-[#141716] hover:border-[#0B6E4F] hover:text-[#0B6E4F] disabled:opacity-60"
+                className="slice-press inline-flex h-9 items-center gap-1.5 rounded-full border border-[#2A303B] bg-[#161920] px-3.5 text-xs font-semibold text-[#F5F6F7] hover:border-[#A3F000] hover:text-[#A3F000] disabled:opacity-60"
               >
                 <Wallet className="h-3.5 w-3.5" />
                 <span className="sm:hidden">{walletConnecting ? '...' : 'Wallet'}</span>
@@ -185,16 +187,16 @@ export default function TopBar({
           </div>
         </div>
 
-        {/* Compact single-line Wall Street hours pill on mobile */}
+        {/* Compact single-line Wall Street status pill on mobile */}
         <div className="mt-2 sm:hidden">
           <div
-            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium ${pillBg}`}
+            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium ${pillTone}`}
           >
             <span className={`h-1.5 w-1.5 rounded-full ${dotClass}`} />
             <span>{marketHours.label}</span>
             <span className="inline-flex items-center gap-1 opacity-85">
               <Clock className="h-3 w-3" />
-              <span className="tabular-nums">{marketHours.nextChangeText}</span>
+              <span className="font-mono tabular-nums">{marketHours.nextChangeText}</span>
             </span>
           </div>
         </div>

@@ -202,7 +202,7 @@ export default function SliceApp({ initialSnapshot }: SliceAppProps) {
   }, []);
 
   return (
-    <div className="min-h-screen bg-[#FAF9F6] text-[#141716]">
+    <div className="min-h-screen bg-[#090A0C] text-[#F5F6F7]">
       <TopBar
         marketHours={snapshot.marketHours}
         currency={currency}
@@ -214,14 +214,14 @@ export default function SliceApp({ initialSnapshot }: SliceAppProps) {
         onWalletDisconnect={handleWalletDisconnect}
       />
 
-      <main className="mx-auto max-w-[920px] space-y-6 px-4 pb-16 pt-6 sm:space-y-8 sm:px-6 sm:pt-8">
+      <main className="mx-auto max-w-[1200px] space-y-6 px-4 pb-16 pt-5 sm:px-6 sm:pt-6">
         {walletNotice ? (
-          <div className="flex items-center justify-between gap-3 rounded-xl border border-[#E7E4DC] bg-white px-4 py-3 text-xs text-[#5C635F]">
+          <div className="flex items-center justify-between gap-3 rounded-xl border border-[#242933] bg-[#121418] px-4 py-3 text-xs text-[#98A0AC]">
             <span>{walletNotice}</span>
             <button
               type="button"
               onClick={() => setWalletNotice(null)}
-              className="shrink-0 font-semibold text-[#141716] hover:text-[#0B6E4F]"
+              className="shrink-0 font-semibold text-[#F5F6F7] hover:text-[#A3F000]"
             >
               Dismiss
             </button>
@@ -236,34 +236,40 @@ export default function SliceApp({ initialSnapshot }: SliceAppProps) {
           onSelect={setSelectedSymbol}
         />
 
-        <FairPriceCard
-          asset={selectedAsset}
-          currency={currency}
-          fxRate={fxRate}
-          amountText={amountText}
-          onAmountTextChange={setAmountText}
-          payWith={payWith}
-          onPayWithChange={setPayWith}
-          quote={quote}
-          quoteLoading={quoteLoading}
-          quoteError={quoteError}
-          walletAddress={walletAddress}
-        />
+        {/* Robinhood x OKX Asymmetric 2-Column Workspace (Buy ticket first on mobile, right column on desktop) */}
+        <div className="grid grid-cols-1 items-start gap-7 lg:grid-cols-[1.15fr_0.85fr] lg:gap-10">
+          <div className="order-2 lg:order-1">
+            <TimeMachineCard
+              asset={selectedAsset}
+              currency={currency}
+              fxRate={fxRate}
+              weeklyAmountLocal={weeklyAmountLocal}
+              onWeeklyAmountChange={setWeeklyAmountLocal}
+              windowDays={windowDays}
+              onWindowDaysChange={setWindowDays}
+              prices={historyPrices}
+              loading={historyLoading}
+              error={historyError}
+            />
+          </div>
 
-        <TimeMachineCard
-          asset={selectedAsset}
-          currency={currency}
-          fxRate={fxRate}
-          weeklyAmountLocal={weeklyAmountLocal}
-          onWeeklyAmountChange={setWeeklyAmountLocal}
-          windowDays={windowDays}
-          onWindowDaysChange={setWindowDays}
-          prices={historyPrices}
-          loading={historyLoading}
-          error={historyError}
-        />
+          <div className="order-1 lg:order-2">
+            <FairPriceCard
+              asset={selectedAsset}
+              currency={currency}
+              amountText={amountText}
+              onAmountTextChange={setAmountText}
+              payWith={payWith}
+              onPayWithChange={setPayWith}
+              quote={quote}
+              quoteLoading={quoteLoading}
+              quoteError={quoteError}
+              walletAddress={walletAddress}
+            />
+          </div>
+        </div>
 
-        <footer className="pt-2 text-center text-xs text-[#5C635F]">
+        <footer className="border-t border-[#1A1D24] pt-5 text-center text-xs text-[#7D8593]">
           Prices and market history by CoinGecko API · Routes verified on Solana via Jupiter ·
           Informational preview only, not financial advice.
         </footer>
