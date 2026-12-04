@@ -7,6 +7,7 @@ Slice lets everyday users check how much of Nvidia, SpaceX, Apple, Tesla, S&P 50
 Built for the **Superteam x CoinGecko Long Tail Hackathon** (Consumer Apps with CoinGecko Data track).
 
 - **Live App:** https://slice-mauve-five.vercel.app
+- **Demo Video (52s):** https://x.com/0xkakarotsh/status/2128768378554999127
 - **Solana Actions Manifest:** https://slice-mauve-five.vercel.app/actions.json
 - **Sample Solana Blink (Nvidia):** https://slice-mauve-five.vercel.app/api/actions/buy/NVDAx
 
@@ -74,6 +75,10 @@ npm.cmd run dev
 - `src/lib/jupiter.ts`: Jupiter Swap v1 quote and `v0` transaction preview builder.
 - `src/app/api/`: Route handlers for `/api/assets`, `/api/history`, `/api/quote`, `/api/solana/swap-preview`, `/api/solana/balance`, `/actions.json`, and `/api/actions/buy/[symbol]`.
 - `tests/`: Vitest unit test suites (`slice-math.test.ts`, `blink-route.test.ts`).
+
+## Built During the Hackathon
+
+Everything in this repository was built from scratch during the Superteam x CoinGecko Long Tail Hackathon (Dec 2026): pure TypeScript fair-price, NYSE market-hours, and weekly DCA math modules with 27 Vitest unit tests; server-side CoinGecko Pro route handlers with TTL and in-flight deduplication; Jupiter Swap v1 mainnet `v0` transaction simulation; Token-2022 wallet balance queries; Solana Pay QR and Solana Actions/Blinks v2.2.1; and a plain-English `shadcn/ui` consumer interface.
 
 ## License
 
