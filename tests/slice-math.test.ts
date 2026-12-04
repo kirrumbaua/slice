@@ -38,14 +38,14 @@ describe('Slice asset and currency catalog', () => {
 
   it('defines all 8 local currencies with sensible presets', () => {
     expect(Object.keys(CURRENCIES)).toEqual([
-      'PHP',
       'USD',
       'EUR',
+      'SGD',
+      'JPY',
+      'PHP',
       'INR',
       'BRL',
       'NGN',
-      'JPY',
-      'SGD',
     ]);
     expect(CURRENCIES.PHP.presets).toEqual([500, 2500, 10000]);
     expect(CURRENCIES.USD.presets).toEqual([10, 50, 250]);

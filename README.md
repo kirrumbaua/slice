@@ -2,7 +2,7 @@
 
 Fair-price fractional US stocks and Gold on Solana, priced in your local currency.
 
-Slice lets everyday users check how much of Nvidia, SpaceX, Apple, Tesla, S&P 500, Nasdaq 100, Google, or Gold they can buy with a local-currency amount (PHP, USD, EUR, INR, BRL, NGN, JPY, SGD), protected by a plain-English **Fair Price Shield** that compares live Solana DEX routing against global CoinGecko reference prices before any swap happens.
+Slice lets everyday users check how much of Nvidia, SpaceX, Apple, Tesla, S&P 500, Nasdaq 100, Google, or Gold they can buy across 8 global currencies (USD, EUR, SGD, JPY, PHP, INR, BRL, NGN), protected by a plain-English **Fair Price Check** that compares live Solana DEX routing against global CoinGecko reference prices before any order happens.
 
 Built for the **Superteam x CoinGecko Long Tail Hackathon** (Consumer Apps with CoinGecko Data track).
 
@@ -22,7 +22,7 @@ Built for the **Superteam x CoinGecko Long Tail Hackathon** (Consumer Apps with 
 
 ## What Slice Does
 
-1. **Local-Currency Fractional Calculator:** Pick from 8 verified Solana Token-2022 `xStocks` and Gold (`NVDAx`, `SPCXx`, `AAPLx`, `TSLAx`, `SPYx`, `QQQx`, `GOOGLx`, `GLDx`), type a local amount (such as `₱2,500` or `$50`), and see exact fractional shares received with USDC or SOL.
+1. **Multi-Currency Fractional Calculator:** Pick from 8 verified Solana Token-2022 `xStocks` and Gold (`NVDAx`, `SPCXx`, `AAPLx`, `TSLAx`, `SPYx`, `QQQx`, `GOOGLx`, `GLDx`), type any amount (such as `$50` or `€50`), and see exact fractional shares received with USDC or SOL.
 2. **Fair Price Shield:** Compares the live CoinGecko composite reference price, active Solana DEX pool depths, NYSE regular market hours (`America/New_York` with DST and weekend rollovers), and a live Jupiter Swap v1 quote. Returns one clear verdict (Fair, Caution, or Overpriced), shows exact savings against thin pools and a typical `$25` international wire, and calculates a 1-click safe split size whenever a large order triggers high pool impact.
 3. **Live Solana Mainnet Swap Preview:** Calls Jupiter Swap v1 (`lite-api.jup.ag/swap/v1/swap`) to build and dry-run simulate a real `VersionedTransaction (v0)` on Solana mainnet, surfacing the simulation slot, transaction bytes, compute budget, active DEX route labels, and estimated network fee in local currency.
 4. **Solana Pay QR & Solana Blink:** Generates a scannable Solana Pay Transaction Request QR code and serves spec-compliant Solana Actions endpoints (`/actions.json` and `/api/actions/buy/[symbol]`) with full CORS headers.

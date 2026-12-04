@@ -21,8 +21,8 @@ interface SliceAppProps {
 export default function SliceApp({ initialSnapshot }: SliceAppProps) {
   const [snapshot, setSnapshot] = useState<AssetsSnapshot>(initialSnapshot);
   const [selectedSymbol, setSelectedSymbol] = useState<string>('NVDAx');
-  const [currency, setCurrency] = useState<CurrencyCode>('PHP');
-  const [amountText, setAmountText] = useState<string>(String(CURRENCIES.PHP.defaultAmount));
+  const [currency, setCurrency] = useState<CurrencyCode>('USD');
+  const [amountText, setAmountText] = useState<string>(String(CURRENCIES.USD.defaultAmount));
   const [payWith, setPayWith] = useState<'USDC' | 'SOL'>('USDC');
 
   const [quoteState, setQuoteState] = useState<{
@@ -33,7 +33,7 @@ export default function SliceApp({ initialSnapshot }: SliceAppProps) {
 
   const [windowDays, setWindowDays] = useState<DcaWindowDays>(365);
   const [weeklyAmountLocal, setWeeklyAmountLocal] = useState<number>(
-    CURRENCIES.PHP.weeklySlider.defaultValue
+    CURRENCIES.USD.weeklySlider.defaultValue
   );
   const [historyByCoin, setHistoryByCoin] = useState<Record<string, Array<[number, number]>>>({});
   const [historyErrorByCoin, setHistoryErrorByCoin] = useState<Record<string, string>>({});

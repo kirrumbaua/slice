@@ -126,15 +126,6 @@ export const ASSETS: readonly SliceAsset[] = [
 ] as const;
 
 export const CURRENCIES: Record<CurrencyCode, CurrencyConfig> = {
-  PHP: {
-    code: 'PHP',
-    symbol: '₱',
-    name: 'Philippine Peso',
-    zeroDecimal: false,
-    presets: [500, 2500, 10000],
-    defaultAmount: 2500,
-    weeklySlider: { min: 250, max: 10000, step: 250, defaultValue: 500 },
-  },
   USD: {
     code: 'USD',
     symbol: '$',
@@ -152,6 +143,33 @@ export const CURRENCIES: Record<CurrencyCode, CurrencyConfig> = {
     presets: [10, 50, 200],
     defaultAmount: 50,
     weeklySlider: { min: 5, max: 200, step: 5, defaultValue: 10 },
+  },
+  SGD: {
+    code: 'SGD',
+    symbol: 'S$',
+    name: 'Singapore Dollar',
+    zeroDecimal: false,
+    presets: [15, 75, 300],
+    defaultAmount: 75,
+    weeklySlider: { min: 10, max: 300, step: 10, defaultValue: 20 },
+  },
+  JPY: {
+    code: 'JPY',
+    symbol: '¥',
+    name: 'Japanese Yen',
+    zeroDecimal: true,
+    presets: [1500, 7500, 30000],
+    defaultAmount: 7500,
+    weeklySlider: { min: 500, max: 30000, step: 500, defaultValue: 1500 },
+  },
+  PHP: {
+    code: 'PHP',
+    symbol: '₱',
+    name: 'Philippine Peso',
+    zeroDecimal: false,
+    presets: [500, 2500, 10000],
+    defaultAmount: 2500,
+    weeklySlider: { min: 250, max: 10000, step: 250, defaultValue: 500 },
   },
   INR: {
     code: 'INR',
@@ -179,24 +197,6 @@ export const CURRENCIES: Record<CurrencyCode, CurrencyConfig> = {
     presets: [10000, 50000, 250000],
     defaultAmount: 50000,
     weeklySlider: { min: 5000, max: 250000, step: 5000, defaultValue: 15000 },
-  },
-  JPY: {
-    code: 'JPY',
-    symbol: '¥',
-    name: 'Japanese Yen',
-    zeroDecimal: true,
-    presets: [1500, 7500, 30000],
-    defaultAmount: 7500,
-    weeklySlider: { min: 500, max: 30000, step: 500, defaultValue: 1500 },
-  },
-  SGD: {
-    code: 'SGD',
-    symbol: 'S$',
-    name: 'Singapore Dollar',
-    zeroDecimal: false,
-    presets: [15, 75, 300],
-    defaultAmount: 75,
-    weeklySlider: { min: 10, max: 300, step: 10, defaultValue: 20 },
   },
 };
 

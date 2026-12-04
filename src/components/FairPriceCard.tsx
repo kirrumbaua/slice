@@ -333,7 +333,7 @@ export default function FairPriceCard({
               You spend ({currencyCfg.name})
             </label>
             <span className="font-mono tabular-nums">
-              {quote ? `≈ ${formatFiat(quote.amountUsd, 'USD')}` : ''}
+              {quote && currency !== 'USD' ? `≈ ${formatFiat(quote.amountUsd, 'USD')}` : ''}
             </span>
           </div>
 
