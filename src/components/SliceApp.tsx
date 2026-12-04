@@ -1,10 +1,14 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import { Wallet } from 'lucide-react';
 import { CURRENCIES, CurrencyCode } from '@/lib/assets';
 import { AssetsSnapshot } from '@/lib/coingecko';
 import { DcaWindowDays } from '@/lib/math/dca';
 import { detectSolanaProvider } from '@/lib/wallet';
+import { Alert, AlertAction, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import { Separator } from '@/components/ui/separator';
 import AssetStrip from './AssetStrip';
 import FairPriceCard, { QuoteApiResponse } from './FairPriceCard';
 import TimeMachineCard from './TimeMachineCard';
@@ -202,9 +206,8 @@ export default function SliceApp({ initialSnapshot }: SliceAppProps) {
   }, []);
 
   return (
-    <div className="min-h-screen bg-[#090A0C] text-[#F5F6F7]">
+    <div className="min-h-screen bg-background text-foreground">
       <TopBar
-        marketHours={snapshot.marketHours}
         currency={currency}
         onCurrencyChange={handleCurrencyChange}
         walletAddress={walletAddress}
@@ -214,18 +217,23 @@ export default function SliceApp({ initialSnapshot }: SliceAppProps) {
         onWalletDisconnect={handleWalletDisconnect}
       />
 
-      <main className="mx-auto max-w-[1200px] space-y-6 px-4 pb-16 pt-5 sm:px-6 sm:pt-6">
+      <main className="mx-auto flex max-w-[1200px] flex-col gap-5 px-4 pt-4 pb-16 sm:px-6 sm:pt-5">
         {walletNotice ? (
-          <div className="flex items-center justify-between gap-3 rounded-xl border border-[#242933] bg-[#121418] px-4 py-3 text-xs text-[#98A0AC]">
-            <span>{walletNotice}</span>
-            <button
-              type="button"
-              onClick={() => setWalletNotice(null)}
-              className="shrink-0 font-semibold text-[#F5F6F7] hover:text-[#A3F000]"
-            >
-              Dismiss
-            </button>
-          </div>
+          <Alert className="border-border bg-card">
+            <Wallet className="size-4 text-muted-foreground" />
+            <AlertTitle className="text-xs font-semibold">Solana wallet optional</AlertTitle>
+            <AlertDescription className="text-xs">{walletNotice}</AlertDescription>
+            <AlertAction>
+              <Button
+                type="button"
+                variant="ghost"
+                size="xs"
+                onClick={() => setWalletNotice(null)}
+              >
+                Dismiss
+              </Button>
+            </AlertAction>
+          </Alert>
         ) : null}
 
         <AssetStrip
@@ -241,6 +249,7 @@ export default function SliceApp({ initialSnapshot }: SliceAppProps) {
           <div className="order-2 lg:order-1">
             <TimeMachineCard
               asset={selectedAsset}
+              marketHours={snapshot.marketHours}
               currency={currency}
               fxRate={fxRate}
               weeklyAmountLocal={weeklyAmountLocal}
@@ -269,7 +278,9 @@ export default function SliceApp({ initialSnapshot }: SliceAppProps) {
           </div>
         </div>
 
-        <footer className="border-t border-[#1A1D24] pt-5 text-center text-xs text-[#7D8593]">
+        <Separator />
+
+        <footer className="text-center text-xs text-muted-foreground">
           Prices and market history by CoinGecko API · Routes verified on Solana via Jupiter ·
           Informational preview only, not financial advice.
         </footer>

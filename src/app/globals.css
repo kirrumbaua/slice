@@ -1,27 +1,92 @@
 @import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+@custom-variant dark (&:is(.dark *));
 
 @theme inline {
-  --font-sans: var(--font-figtree), ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-sans: var(--font-figtree), ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-heading: var(--font-figtree), ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
   --font-mono: var(--font-ibm-plex-mono), ui-monospace, SFMono-Regular, monospace;
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-foreground: var(--foreground);
+  --color-background: var(--background);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
 }
 
-:root {
-  --canvas: #090A0C;
-  --surface: #121418;
-  --surface-raised: #181B21;
-  --border-subtle: #22262E;
-  --border-strong: #2E3440;
-  --ink-primary: #F5F6F7;
-  --ink-muted: #98A0AC;
-  --brand: #A3F000;
-  --brand-hover: #B4FF1A;
-  --ease-slice: cubic-bezier(0.22, 1, 0.36, 1);
+:root,
+.dark {
+  --background: #090A0C;
+  --foreground: #F5F6F7;
+  --card: #111317;
+  --card-foreground: #F5F6F7;
+  --popover: #14171D;
+  --popover-foreground: #F5F6F7;
+  --primary: #A3F000;
+  --primary-foreground: #090A0C;
+  --secondary: #181B22;
+  --secondary-foreground: #E6E9EE;
+  --muted: #161920;
+  --muted-foreground: #8E97A6;
+  --accent: #1C2029;
+  --accent-foreground: #F5F6F7;
+  --destructive: #FF5D57;
+  --destructive-foreground: #090A0C;
+  --border: #20242D;
+  --input: #272C36;
+  --ring: #A3F000;
+  --chart-1: #A3F000;
+  --chart-2: #565F6E;
+  --chart-3: #FF5D57;
+  --chart-4: #60A5FA;
+  --chart-5: #F5B32E;
+  --radius: 0.625rem;
+  --sidebar: #111317;
+  --sidebar-foreground: #F5F6F7;
+  --sidebar-primary: #A3F000;
+  --sidebar-primary-foreground: #090A0C;
+  --sidebar-accent: #1C2029;
+  --sidebar-accent-foreground: #F5F6F7;
+  --sidebar-border: #20242D;
+  --sidebar-ring: #A3F000;
 }
 
 html {
-  background-color: var(--canvas);
-  color: var(--ink-primary);
-  font-family: var(--font-sans);
   color-scheme: dark;
   scroll-behavior: smooth;
 }
@@ -33,13 +98,15 @@ html {
 
 input,
 textarea {
-  caret-color: var(--brand);
+  caret-color: var(--primary);
 }
 
 @layer base {
-  *:focus-visible {
-    outline: 2px solid var(--brand);
-    outline-offset: 2px;
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground font-sans;
   }
 }
 
@@ -72,63 +139,8 @@ textarea {
   background: #3B4250;
 }
 
-/* Range slider themed to Set B Obsidian Modular */
-input[type="range"].slice-slider {
-  -webkit-appearance: none;
-  appearance: none;
-  height: 6px;
-  border-radius: 9999px;
-  background: #22262E;
-  cursor: pointer;
-}
-
-input[type="range"].slice-slider::-webkit-slider-thumb {
-  -webkit-appearance: none;
-  appearance: none;
-  width: 18px;
-  height: 18px;
-  border-radius: 9999px;
-  background: #A3F000;
-  border: 2.5px solid #090A0C;
-  box-shadow: 0 0 0 1px rgba(163, 240, 0, 0.45);
-  transition: transform 160ms var(--ease-slice);
-}
-
-input[type="range"].slice-slider::-webkit-slider-thumb:hover {
-  transform: scale(1.1);
-}
-
-input[type="range"].slice-slider::-moz-range-thumb {
-  width: 18px;
-  height: 18px;
-  border-radius: 9999px;
-  background: #A3F000;
-  border: 2.5px solid #090A0C;
-}
-
-.slice-press {
-  transition:
-    transform 160ms var(--ease-slice),
-    background-color 160ms var(--ease-slice),
-    border-color 160ms var(--ease-slice),
-    color 160ms var(--ease-slice);
-}
-
-.slice-press:active:not(:disabled) {
-  transform: scale(0.985);
-}
-
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
-  }
-
-  .slice-press,
-  input[type="range"].slice-slider::-webkit-slider-thumb {
-    transition: none;
-  }
-
-  .slice-press:active:not(:disabled) {
-    transform: none;
   }
 }

@@ -1,23 +1,32 @@
 'use client';
 
 import { useMemo } from 'react';
-import {
-  Area,
-  AreaChart,
-  CartesianGrid,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts';
+import NumberFlow, { NumberFlowGroup } from '@number-flow/react';
+import { cn } from 'cn';
+import { Area, AreaChart, CartesianGrid, XAxis, YAxis } from 'recharts';
 import { CURRENCIES, CurrencyCode } from '@/lib/assets';
 import { LiveAssetQuote } from '@/lib/coingecko';
 import { DcaWindowDays, simulateWeeklyDca } from '@/lib/math/dca';
+import { MarketHoursInfo } from '@/lib/math/fairPrice';
 import { formatFiat, formatPct, formatShares } from '@/lib/math/format';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
+import {
+  ChartConfig,
+  ChartContainer,
+  ChartTooltip,
+  ChartTooltipContent,
+} from '@/components/ui/chart';
+import { Separator } from '@/components/ui/separator';
+import { Skeleton } from '@/components/ui/skeleton';
+import { Slider } from '@/components/ui/slider';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { AssetSquircleLogo } from './AssetStrip';
 
 interface TimeMachineCardProps {
   asset: LiveAssetQuote;
+  marketHours: MarketHoursInfo;
   currency: CurrencyCode;
   fxRate: number;
   weeklyAmountLocal: number;
@@ -37,6 +46,7 @@ const WINDOWS: Array<{ days: DcaWindowDays; label: string }> = [
 
 export default function TimeMachineCard({
   asset,
+  marketHours,
   currency,
   fxRate,
   weeklyAmountLocal,
@@ -47,7 +57,9 @@ export default function TimeMachineCard({
   loading,
   error,
 }: TimeMachineCardProps) {
-  const sliderCfg = CURRENCIES[currency].weeklySlider;
+  const currencyCfg = CURRENCIES[currency];
+  const sliderCfg = currencyCfg.weeklySlider;
+  const fiatDecimals = currency === 'JPY' ? 0 : 2;
   const sharePriceLocal = asset.priceUsd * fxRate;
   const isDayPositive = asset.change24hPct >= 0;
 
@@ -57,184 +69,288 @@ export default function TimeMachineCard({
   );
 
   const isPositive = sim.differenceLocal >= 0;
-  const strokeColor = isPositive ? '#A3F000' : '#FF635C';
+  const curveColor = isPositive ? 'var(--primary)' : 'var(--destructive)';
   const fillId = `slice-dca-grad-${asset.symbol}-${isPositive ? 'pos' : 'neg'}`;
   const availableDays = prices.length;
   const limitedHistory = availableDays > 0 && availableDays < windowDays - 10;
 
+  const chartConfig = useMemo<ChartConfig>(
+    () => ({
+      valueLocal: {
+        label: `${asset.name} value`,
+        color: curveColor,
+      },
+      savedLocal: {
+        label: 'Cash saved',
+        color: 'var(--chart-2)',
+      },
+    }),
+    [asset.name, curveColor]
+  );
+
+  const sessionDotClass = marketHours.isRegularHours
+    ? 'bg-primary'
+    : marketHours.status === 'weekend'
+    ? 'bg-destructive'
+    : 'bg-amber-400/80';
+
   return (
-    <section aria-label="Weekly savings time machine" className="flex flex-col">
-      {/* Open Sculptural Asset Stage (Robinhood x Apple Stocks style, zero enclosing box) */}
-      <div className="pb-6">
-        <div className="flex items-center gap-3">
+    <section aria-label="Asset price and weekly savings time machine" className="flex flex-col">
+      {/* Open Asset Stage (Robinhood / Apple Stocks cadence) */}
+      <div className="flex flex-col gap-4 pb-5">
+        <div className="flex items-start gap-3">
           <AssetSquircleLogo asset={asset} size={44} />
-          <div>
+          <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-2xl font-extrabold tracking-[-0.03em] text-[#F5F6F7] sm:text-3xl">
+              <h1 className="text-2xl font-extrabold tracking-[-0.03em] text-foreground sm:text-[32px] sm:leading-tight">
                 {asset.name}
               </h1>
-              <span className="rounded-md border border-[#242933] bg-[#14171D] px-2 py-0.5 font-mono text-xs font-semibold text-[#98A0AC]">
+              <Badge
+                variant="secondary"
+                className="rounded-md border border-border font-mono text-[11px] font-semibold text-muted-foreground"
+              >
                 {asset.symbol}
-              </span>
-              <span className="text-xs text-[#7D8593]">{asset.category}</span>
+              </Badge>
+              <span className="text-xs text-muted-foreground">{asset.category}</span>
             </div>
-            <p className="mt-0.5 text-xs text-[#98A0AC] sm:text-sm">{asset.shortDesc}</p>
+
+            <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-muted-foreground">
+              <span>{asset.shortDesc}</span>
+              <span className="hidden text-muted-foreground/50 sm:inline" aria-hidden="true">
+                ·
+              </span>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <span className="inline-flex cursor-default items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground">
+                    <span className={cn('size-1.5 shrink-0 rounded-full', sessionDotClass)} />
+                    <span>NYSE {marketHours.label}</span>
+                    <span className="font-mono text-[11px] tabular-nums opacity-80">
+                      ({marketHours.nextChangeText})
+                    </span>
+                  </span>
+                </TooltipTrigger>
+                <TooltipContent side="bottom">
+                  Regular NYSE hours are 9:30 AM to 4:00 PM ET. Solana xStocks trade 24/7, with
+                  spreads checked live against CoinGecko.
+                </TooltipContent>
+              </Tooltip>
+            </div>
           </div>
         </div>
 
-        <div className="mt-5 flex flex-wrap items-baseline gap-x-4 gap-y-1">
-          <span className="font-mono text-4xl font-bold tracking-[-0.03em] tabular-nums text-[#F5F6F7] sm:text-[46px]">
-            {sharePriceLocal > 0 ? formatFiat(sharePriceLocal, currency) : '...'}
-          </span>
+        <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+          <div className="font-mono text-4xl font-bold tracking-[-0.03em] tabular-nums text-foreground sm:text-[46px] sm:leading-none">
+            {sharePriceLocal > 0 ? (
+              <NumberFlow
+                value={sharePriceLocal}
+                prefix={currencyCfg.symbol}
+                locales="en-US"
+                format={{
+                  minimumFractionDigits: fiatDecimals,
+                  maximumFractionDigits: fiatDecimals,
+                }}
+              />
+            ) : (
+              '...'
+            )}
+          </div>
           <span
-            className={`font-mono text-sm font-semibold tabular-nums ${
-              isDayPositive ? 'text-[#A3F000]' : 'text-[#FF635C]'
-            }`}
+            className={cn(
+              'font-mono text-sm font-semibold tabular-nums',
+              isDayPositive ? 'text-primary' : 'text-destructive'
+            )}
           >
             {formatPct(asset.change24hPct)} today
           </span>
           {currency !== 'USD' && asset.priceUsd > 0 ? (
-            <span className="font-mono text-xs tabular-nums text-[#8E96A4]">
+            <span className="font-mono text-xs tabular-nums text-muted-foreground">
               {formatFiat(asset.priceUsd, 'USD')} per share
             </span>
           ) : null}
         </div>
       </div>
 
-      {/* Historical Weekly Savings Time Machine */}
-      <div className="border-t border-[#1D2028] pt-6">
+      <Separator />
+
+      {/* Weekly Savings Time Machine */}
+      <div className="flex flex-col gap-4 pt-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h2 className="text-base font-bold tracking-[-0.02em] text-[#F5F6F7] sm:text-lg">
+            <h2 className="text-base font-bold tracking-[-0.02em] text-foreground sm:text-lg">
               What if you saved{' '}
-              <span className="font-mono tabular-nums text-[#A3F000]">
+              <span className="font-mono tabular-nums text-primary">
                 {formatFiat(weeklyAmountLocal, currency, { decimals: 0 })}
               </span>
               /week in {asset.name}?
             </h2>
-            <p className="mt-1 text-xs text-[#98A0AC]">
+            <p className="mt-0.5 text-xs text-muted-foreground">
               Real CoinGecko daily closes compared against holding idle cash.
             </p>
           </div>
 
-          <div className="inline-flex items-center rounded-full border border-[#242933] bg-[#121418] p-0.5 text-xs">
-            {WINDOWS.map((w) => {
-              const active = windowDays === w.days;
-              return (
-                <button
+          <Tabs
+            value={String(windowDays)}
+            onValueChange={(v) => onWindowDaysChange(Number(v) as DcaWindowDays)}
+          >
+            <TabsList className="h-8 border border-border bg-card p-0.5">
+              {WINDOWS.map((w) => (
+                <TabsTrigger
                   key={w.days}
-                  type="button"
-                  onClick={() => onWindowDaysChange(w.days)}
-                  className={`slice-press rounded-full px-3 py-1 font-semibold ${
-                    active
-                      ? 'bg-[#A3F000] text-[#090A0C]'
-                      : 'text-[#98A0AC] hover:text-[#F5F6F7]'
-                  }`}
+                  value={String(w.days)}
+                  className="px-3 text-xs font-semibold data-active:border-transparent data-active:bg-secondary data-active:text-foreground dark:data-active:bg-secondary"
                 >
                   {w.label}
-                </button>
-              );
-            })}
-          </div>
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </Tabs>
         </div>
 
-        {/* 3 Clean Tabular Figures */}
-        <div className="mt-5 grid grid-cols-1 gap-4 border-y border-[#1D2028] py-4 sm:grid-cols-3 sm:divide-x sm:divide-[#1D2028]">
-          <div>
-            <div className="text-xs text-[#98A0AC]">Total Saved</div>
-            <div className="mt-1 font-mono text-xl font-bold tabular-nums text-[#F5F6F7]">
-              {sim.weeksCount > 0 ? formatFiat(sim.totalSavedLocal, currency) : '...'}
+        {/* 3 Hairline-Separated Key Figures with NumberFlow */}
+        <NumberFlowGroup>
+          <div className="grid grid-cols-1 gap-4 border-y border-border py-3.5 sm:grid-cols-3 sm:divide-x sm:divide-border">
+            <div className="flex flex-col gap-0.5">
+              <span className="text-xs text-muted-foreground">Total Saved</span>
+              <span className="font-mono text-xl font-bold tabular-nums text-foreground">
+                {sim.weeksCount > 0 ? (
+                  <NumberFlow
+                    value={sim.totalSavedLocal}
+                    prefix={currencyCfg.symbol}
+                    locales="en-US"
+                    format={{
+                      minimumFractionDigits: fiatDecimals,
+                      maximumFractionDigits: fiatDecimals,
+                    }}
+                  />
+                ) : (
+                  '...'
+                )}
+              </span>
+              <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
+                {sim.weeksCount > 0 ? `${sim.weeksCount} weekly buys` : ''}
+              </span>
             </div>
-            <div className="mt-0.5 font-mono text-[11px] tabular-nums text-[#7D8593]">
-              {sim.weeksCount > 0 ? `${sim.weeksCount} weekly buys` : ''}
-            </div>
-          </div>
 
-          <div className="sm:pl-5">
-            <div className="text-xs text-[#98A0AC]">Value Today</div>
-            <div className="mt-1 font-mono text-xl font-bold tabular-nums text-[#F5F6F7]">
-              {sim.weeksCount > 0 ? formatFiat(sim.valueTodayLocal, currency) : '...'}
+            <div className="flex flex-col gap-0.5 sm:pl-5">
+              <span className="text-xs text-muted-foreground">Value Today</span>
+              <span className="font-mono text-xl font-bold tabular-nums text-foreground">
+                {sim.weeksCount > 0 ? (
+                  <NumberFlow
+                    value={sim.valueTodayLocal}
+                    prefix={currencyCfg.symbol}
+                    locales="en-US"
+                    format={{
+                      minimumFractionDigits: fiatDecimals,
+                      maximumFractionDigits: fiatDecimals,
+                    }}
+                  />
+                ) : (
+                  '...'
+                )}
+              </span>
+              {sim.totalShares > 0 ? (
+                <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
+                  {formatShares(sim.totalShares)} {asset.symbol} accumulated
+                </span>
+              ) : null}
             </div>
-            {sim.totalShares > 0 ? (
-              <div className="mt-0.5 font-mono text-[11px] tabular-nums text-[#7D8593]">
-                {formatShares(sim.totalShares)} {asset.symbol} accumulated
-              </div>
-            ) : null}
-          </div>
 
-          <div className="sm:pl-5">
-            <div className="text-xs text-[#98A0AC]">Difference vs. Cash</div>
-            <div
-              className={`mt-1 font-mono text-xl font-bold tabular-nums ${
-                isPositive ? 'text-[#A3F000]' : 'text-[#FF635C]'
-              }`}
-            >
-              {sim.weeksCount > 0
-                ? formatFiat(sim.differenceLocal, currency, { signed: true })
-                : '...'}
-            </div>
-            {sim.weeksCount > 0 ? (
-              <div
-                className={`mt-0.5 font-mono text-xs font-semibold tabular-nums ${
-                  isPositive ? 'text-[#A3F000]' : 'text-[#FF635C]'
-                }`}
+            <div className="flex flex-col gap-0.5 sm:pl-5">
+              <span className="text-xs text-muted-foreground">Difference vs. Cash</span>
+              <span
+                className={cn(
+                  'font-mono text-xl font-bold tabular-nums',
+                  isPositive ? 'text-primary' : 'text-destructive'
+                )}
               >
-                {formatPct(sim.differencePct)}
-              </div>
-            ) : null}
-          </div>
-        </div>
-
-        {/* Clean Dark-Mode Area Chart */}
-        <div className="mt-5 h-[240px] w-full min-w-0">
-          {error ? (
-            <div className="flex h-full items-center justify-center rounded-xl border border-[#FF635C]/30 bg-[#FF635C]/10 px-4 text-xs text-[#FFA39E]">
-              {error}
+                {sim.weeksCount > 0 ? (
+                  <NumberFlow
+                    value={Math.abs(sim.differenceLocal)}
+                    prefix={`${sim.differenceLocal >= 0 ? '+' : '-'}${currencyCfg.symbol}`}
+                    locales="en-US"
+                    format={{
+                      minimumFractionDigits: fiatDecimals,
+                      maximumFractionDigits: fiatDecimals,
+                    }}
+                  />
+                ) : (
+                  '...'
+                )}
+              </span>
+              {sim.weeksCount > 0 ? (
+                <span
+                  className={cn(
+                    'font-mono text-xs font-semibold tabular-nums',
+                    isPositive ? 'text-primary' : 'text-destructive'
+                  )}
+                >
+                  {formatPct(sim.differencePct)}
+                </span>
+              ) : null}
             </div>
+          </div>
+        </NumberFlowGroup>
+
+        {/* Official shadcn ChartContainer + Recharts AreaChart */}
+        <div className="w-full min-w-0">
+          {error ? (
+            <Alert variant="destructive" className="border-destructive/30 bg-destructive/[0.07]">
+              <AlertDescription className="text-xs">{error}</AlertDescription>
+            </Alert>
           ) : loading && sim.points.length < 2 ? (
-            <div className="h-full animate-pulse rounded-xl bg-[#121418]" />
+            <Skeleton className="h-[212px] w-full rounded-xl" />
           ) : sim.points.length >= 2 ? (
-            <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={sim.points} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
+            <ChartContainer config={chartConfig} className="aspect-auto h-[212px] w-full">
+              <AreaChart data={sim.points} margin={{ top: 8, right: 10, left: 0, bottom: 0 }}>
                 <defs>
                   <linearGradient id={fillId} x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor={strokeColor} stopOpacity={0.24} />
-                    <stop offset="95%" stopColor={strokeColor} stopOpacity={0.0} />
+                    <stop offset="5%" stopColor="var(--color-valueLocal)" stopOpacity={0.22} />
+                    <stop offset="95%" stopColor="var(--color-valueLocal)" stopOpacity={0.0} />
                   </linearGradient>
                 </defs>
-                <CartesianGrid strokeDasharray="3 4" vertical={false} stroke="#1D212A" />
+                <CartesianGrid strokeDasharray="3 4" vertical={false} stroke="var(--border)" />
                 <XAxis
                   dataKey="dateLabel"
-                  tick={{ fontSize: 11, fill: '#A6AFBC' }}
                   tickLine={false}
                   axisLine={false}
+                  tickMargin={8}
                   minTickGap={28}
                 />
                 <YAxis
-                  tick={{ fontSize: 11, fill: '#A6AFBC' }}
+                  tick={{ fontFamily: 'var(--font-mono)', fontSize: 11 }}
                   tickLine={false}
                   axisLine={false}
                   width={68}
                   tickFormatter={(v: number) => formatFiat(v, currency, { decimals: 0 })}
                 />
-                <Tooltip
-                  contentStyle={{
-                    backgroundColor: '#121418',
-                    borderColor: '#2A303B',
-                    borderRadius: '12px',
-                    fontSize: '12px',
-                    color: '#F5F6F7',
-                  }}
-                  labelStyle={{ color: '#98A0AC', marginBottom: '4px' }}
-                  formatter={(value: unknown, name: unknown) => [
-                    formatFiat(Number(value ?? 0), currency),
-                    name === 'valueLocal' ? `${asset.name} value` : 'Cash saved',
-                  ]}
+                <ChartTooltip
+                  cursor={{ stroke: 'var(--input)', strokeWidth: 1 }}
+                  content={
+                    <ChartTooltipContent
+                      className="border-border bg-popover"
+                      formatter={(value, name, item) => (
+                        <div className="flex w-full items-center justify-between gap-4">
+                          <div className="flex items-center gap-1.5">
+                            <span
+                              className="size-2 shrink-0 rounded-[2px]"
+                              style={{ backgroundColor: item.color }}
+                            />
+                            <span className="text-muted-foreground">
+                              {name === 'valueLocal' ? `${asset.name} value` : 'Cash saved'}
+                            </span>
+                          </div>
+                          <span className="font-mono font-medium tabular-nums text-foreground">
+                            {formatFiat(Number(value ?? 0), currency)}
+                          </span>
+                        </div>
+                      )}
+                    />
+                  }
                 />
                 <Area
                   type="monotone"
                   dataKey="savedLocal"
-                  stroke="#5B6370"
+                  stroke="var(--color-savedLocal)"
                   strokeWidth={1.5}
                   strokeDasharray="4 4"
                   fill="none"
@@ -243,47 +359,45 @@ export default function TimeMachineCard({
                 <Area
                   type="monotone"
                   dataKey="valueLocal"
-                  stroke={strokeColor}
+                  stroke="var(--color-valueLocal)"
                   strokeWidth={2.25}
                   fill={`url(#${fillId})`}
                   isAnimationActive={false}
                 />
               </AreaChart>
-            </ResponsiveContainer>
+            </ChartContainer>
           ) : (
-            <div className="flex h-full items-center justify-center text-xs text-[#98A0AC]">
+            <div className="flex h-[212px] items-center justify-center rounded-xl border border-border bg-card/50 text-xs text-muted-foreground">
               Not enough historical price points yet for this window.
             </div>
           )}
         </div>
 
-        {/* Weekly Deposit Slider */}
-        <div className="mt-5 rounded-xl border border-[#1E222B] bg-[#121418] px-4 py-3.5">
-          <div className="mb-2 flex items-center justify-between text-xs text-[#98A0AC]">
-            <label htmlFor="slice-weekly-slider" className="font-medium">
-              Adjust weekly savings
-            </label>
-            <span className="font-mono font-semibold tabular-nums text-[#F5F6F7]">
+        {/* Official shadcn Slider */}
+        <div className="flex flex-col gap-3 rounded-xl border border-border bg-card/70 px-4 py-3.5">
+          <div className="flex items-center justify-between text-xs">
+            <span className="font-medium text-muted-foreground">Adjust weekly savings</span>
+            <span className="font-mono font-semibold tabular-nums text-foreground">
               {formatFiat(weeklyAmountLocal, currency, { decimals: 0 })} / week
             </span>
           </div>
-          <input
-            id="slice-weekly-slider"
-            type="range"
+          <Slider
+            aria-label="Adjust weekly savings"
             min={sliderCfg.min}
             max={sliderCfg.max}
             step={sliderCfg.step}
-            value={weeklyAmountLocal}
-            onChange={(e) => onWeeklyAmountChange(Number(e.target.value))}
-            className="slice-slider w-full"
+            value={[weeklyAmountLocal]}
+            onValueChange={(vals) => {
+              if (typeof vals[0] === 'number') onWeeklyAmountChange(vals[0]);
+            }}
           />
-          <div className="mt-1.5 flex justify-between font-mono text-[11px] tabular-nums text-[#7D8593]">
+          <div className="flex justify-between font-mono text-[11px] tabular-nums text-muted-foreground">
             <span>{formatFiat(sliderCfg.min, currency, { decimals: 0 })}</span>
             <span>{formatFiat(sliderCfg.max, currency, { decimals: 0 })}</span>
           </div>
         </div>
 
-        <p className="mt-3 text-xs text-[#7D8593]">
+        <p className="text-xs leading-relaxed text-muted-foreground">
           {limitedHistory
             ? `Showing all ${availableDays} available CoinGecko trading days for ${asset.name}. `
             : 'Based on real historical CoinGecko daily closing prices. '}

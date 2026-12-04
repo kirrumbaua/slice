@@ -1,5 +1,7 @@
 import type { Metadata } from 'next';
 import { Figtree, IBM_Plex_Mono } from 'next/font/google';
+import { cn } from 'cn';
+import { TooltipProvider } from '@/components/ui/tooltip';
 import './globals.css';
 
 const figtree = Figtree({
@@ -28,9 +30,9 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={`${figtree.variable} ${ibmPlexMono.variable}`}>
-      <body className="min-h-screen bg-[#090A0C] text-[#F5F6F7] antialiased">
-        {children}
+    <html lang="en" className={cn('dark', figtree.variable, ibmPlexMono.variable)}>
+      <body className="min-h-screen bg-background text-foreground antialiased">
+        <TooltipProvider delayDuration={150}>{children}</TooltipProvider>
       </body>
     </html>
   );
