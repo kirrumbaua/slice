@@ -299,8 +299,8 @@ export default function FairPriceCard({
       className="gap-4 border border-border bg-card py-5 ring-0 lg:sticky lg:top-[76px] [--card-spacing:--spacing(5)]"
     >
       <CardHeader className="items-center">
-        <CardTitle className="text-base font-bold tracking-[-0.02em] text-foreground">
-          Buy {asset.name}
+        <CardTitle className="text-[15px] font-bold tracking-[-0.02em] text-foreground sm:text-base">
+          Buy a slice of {asset.name}
         </CardTitle>
         <CardDescription className="text-xs">Live Solana quote vs. CoinGecko</CardDescription>
         <CardAction>
