@@ -6,6 +6,10 @@ Slice lets everyday users check how much of Nvidia, SpaceX, Apple, Tesla, S&P 50
 
 Built for the **Superteam x CoinGecko Long Tail Hackathon** (Consumer Apps with CoinGecko Data track).
 
+- **Live App:** https://slice-mauve-five.vercel.app
+- **Solana Actions Manifest:** https://slice-mauve-five.vercel.app/actions.json
+- **Sample Solana Blink (Nvidia):** https://slice-mauve-five.vercel.app/api/actions/buy/NVDAx
+
 ## Screenshots
 
 | Local-Currency Hero & Asset Strip | Fair Price Shield & Thin-Pool Safe Split |

@@ -163,7 +163,7 @@ export default function FairPriceCard({
     const origin =
       typeof window !== 'undefined' && window.location.origin
         ? window.location.origin
-        : 'https://slice.vercel.app';
+        : 'https://slice-mauve-five.vercel.app';
     const usd = quoteAmountUsd && quoteAmountUsd > 0 ? quoteAmountUsd : 25;
     return `${origin}/api/actions/buy/${asset.symbol}?amountUsd=${usd.toFixed(2)}`;
   }, [asset.symbol, quoteAmountUsd]);
@@ -637,8 +637,8 @@ export default function FairPriceCard({
               </Button>
             </DialogTrigger>
 
-            <DialogContent className="border-border bg-card sm:max-w-md">
-              <DialogHeader>
+            <DialogContent className="overflow-hidden border-border bg-card sm:max-w-md">
+              <DialogHeader className="min-w-0">
                 <DialogTitle className="text-base font-bold tracking-[-0.02em]">
                   Share {asset.name} on Solana
                 </DialogTitle>
@@ -647,7 +647,7 @@ export default function FairPriceCard({
                 </DialogDescription>
               </DialogHeader>
 
-              <div className="flex flex-col items-center gap-3 rounded-xl border border-border bg-background p-5">
+              <div className="flex min-w-0 flex-col items-center gap-3 rounded-xl border border-border bg-background p-5">
                 {qrDataUrl ? (
                   /* eslint-disable-next-line @next/next/no-img-element */
                   <img
@@ -668,11 +668,11 @@ export default function FairPriceCard({
                 </div>
               </div>
 
-              <div className="flex flex-col gap-1.5">
+              <div className="flex min-w-0 flex-col gap-1.5">
                 <span className="text-xs font-medium text-muted-foreground">
                   Instant buy link (Solana Blink)
                 </span>
-                <div className="flex items-center gap-2 rounded-lg border border-border bg-background px-3 py-2">
+                <div className="flex min-w-0 items-center gap-2 rounded-lg border border-border bg-background px-3 py-2">
                   <code className="min-w-0 flex-1 truncate font-mono text-[11px] text-foreground">
                     {blinkUrl}
                   </code>
