@@ -7,7 +7,7 @@ Slice lets everyday users buy, sell, and track fractional shares of Nvidia, Spac
 Built for the **Superteam x CoinGecko Long Tail Hackathon** (Consumer Apps with CoinGecko Data track).
 
 - **Live App:** https://slice-mauve-five.vercel.app
-- **Demo Video:** https://x.com/0xkakarotsh/status/2128777554379366666
+- **Demo Video (68s):** https://x.com/0xkakarotsh/status/2129836268175712386
 - **Solana Actions Manifest:** https://slice-mauve-five.vercel.app/actions.json
 - **Sample Solana Blink (Nvidia):** https://slice-mauve-five.vercel.app/api/actions/buy/NVDAx
 
