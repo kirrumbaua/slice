@@ -63,6 +63,29 @@ export function getPayMintAndRawAmount(
   };
 }
 
+export function getSellRawAmount(
+  shares: number,
+  decimals: number
+): { amountRaw: string; sharesClean: number } {
+  const safeShares = Math.max(0.000001, Number.isFinite(shares) ? shares : 0.01);
+  const scale = Math.pow(10, decimals);
+  const raw = Math.max(1, Math.round(safeShares * scale));
+  return {
+    amountRaw: String(raw),
+    sharesClean: raw / scale,
+  };
+}
+
+export function getSettlementMint(receiveIn: 'USDC' | 'SOL'): {
+  outputMint: string;
+  outputDecimals: number;
+} {
+  if (receiveIn === 'SOL') {
+    return { outputMint: SOL_MINT, outputDecimals: 9 };
+  }
+  return { outputMint: USDC_MINT, outputDecimals: 6 };
+}
+
 export function extractRouteLabels(quote: JupiterQuoteRaw): string[] {
   const labels = (quote.routePlan || [])
     .map((step) => step.swapInfo?.label?.trim())

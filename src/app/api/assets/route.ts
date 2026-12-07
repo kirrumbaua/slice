@@ -6,7 +6,8 @@ export async function GET() {
     const snapshot = await getAssetsSnapshot();
     return NextResponse.json(snapshot, {
       headers: {
-        'Cache-Control': 's-maxage=30, stale-while-revalidate=60',
+        'Cache-Control': 'public, s-maxage=30, stale-while-revalidate=60',
+        'Vercel-CDN-Cache-Control': 'public, s-maxage=30, stale-while-revalidate=60',
       },
     });
   } catch (err) {

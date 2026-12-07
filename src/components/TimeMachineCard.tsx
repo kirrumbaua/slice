@@ -3,6 +3,7 @@
 import { useMemo } from 'react';
 import NumberFlow, { NumberFlowGroup } from '@number-flow/react';
 import { cn } from 'cn';
+import { Clock } from 'lucide-react';
 import { Area, AreaChart, CartesianGrid, XAxis, YAxis } from 'recharts';
 import { CURRENCIES, CurrencyCode } from '@/lib/assets';
 import { LiveAssetQuote } from '@/lib/coingecko';
@@ -88,11 +89,11 @@ export default function TimeMachineCard({
     [asset.name, curveColor]
   );
 
-  const sessionDotClass = marketHours.isRegularHours
-    ? 'bg-primary'
+  const sessionTextClass = marketHours.isRegularHours
+    ? 'text-primary'
     : marketHours.status === 'weekend'
-    ? 'bg-destructive'
-    : 'bg-amber-400/80';
+    ? 'text-destructive'
+    : 'text-amber-400';
 
   return (
     <section aria-label="Asset price and weekly savings time machine" className="flex flex-col">
@@ -114,15 +115,12 @@ export default function TimeMachineCard({
               <span className="text-xs text-muted-foreground">{asset.category}</span>
             </div>
 
-            <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-muted-foreground">
+            <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
               <span>{asset.shortDesc}</span>
-              <span className="hidden text-muted-foreground/50 sm:inline" aria-hidden="true">
-                ·
-              </span>
               <Tooltip>
                 <TooltipTrigger asChild>
                   <span className="inline-flex cursor-default items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground">
-                    <span className={cn('size-1.5 shrink-0 rounded-full', sessionDotClass)} />
+                    <Clock className={cn('size-3 shrink-0', sessionTextClass)} />
                     <span>{marketHours.isRegularHours ? 'US market open' : 'US market closed'}</span>
                     <span className="font-mono text-[11px] tabular-nums opacity-80">
                       ({marketHours.nextChangeText})

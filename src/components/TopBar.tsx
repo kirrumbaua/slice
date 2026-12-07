@@ -1,6 +1,7 @@
 'use client';
 
 import { Globe, Wallet } from 'lucide-react';
+import { cn } from 'cn';
 import { CURRENCIES, CURRENCY_LIST, CurrencyCode } from '@/lib/assets';
 import { shortenAddress } from '@/lib/wallet';
 import { Button } from '@/components/ui/button';
@@ -15,13 +16,19 @@ import {
 } from '@/components/ui/select';
 import SliceMark from './SliceMark';
 
+export type SliceViewTab = 'trade' | 'portfolio';
+
 export interface WalletBalances {
+  address?: string;
   solBalance: number;
   usdcBalance: number;
   holdings: Array<{ symbol: string; name: string; mint: string; balance: number }>;
 }
 
 interface TopBarProps {
+  activeView: SliceViewTab;
+  onSelectView: (next: SliceViewTab) => void;
+  holdingsCount: number;
   currency: CurrencyCode;
   onCurrencyChange: (next: CurrencyCode) => void;
   walletAddress: string | null;
@@ -32,6 +39,9 @@ interface TopBarProps {
 }
 
 export default function TopBar({
+  activeView,
+  onSelectView,
+  holdingsCount,
   currency,
   onCurrencyChange,
   walletAddress,
@@ -45,11 +55,54 @@ export default function TopBar({
   return (
     <header className="sticky top-0 z-30 w-full border-b border-border bg-background/90 backdrop-blur-md">
       <div className="mx-auto flex h-14 max-w-[1200px] items-center justify-between gap-3 px-4 sm:px-6">
-        <div className="flex items-center gap-2.5">
-          <SliceMark size={24} />
-          <span className="text-[21px] font-extrabold leading-none tracking-[-0.04em] text-foreground">
-            slice
-          </span>
+        <div className="flex items-center gap-5">
+          <button
+            type="button"
+            onClick={() => onSelectView('trade')}
+            className="flex cursor-pointer items-center gap-2.5 outline-none"
+          >
+            <SliceMark size={24} />
+            <span className="text-[21px] font-extrabold leading-none tracking-[-0.04em] text-foreground">
+              slice
+            </span>
+          </button>
+
+          <nav
+            aria-label="Primary navigation"
+            className="flex items-center gap-1 rounded-lg border border-border bg-card p-0.5"
+          >
+            <button
+              type="button"
+              onClick={() => onSelectView('trade')}
+              aria-current={activeView === 'trade' ? 'page' : undefined}
+              className={cn(
+                'cursor-pointer rounded-md px-3 py-1 text-xs font-semibold transition-colors',
+                activeView === 'trade'
+                  ? 'bg-secondary text-foreground'
+                  : 'text-muted-foreground hover:text-foreground'
+              )}
+            >
+              Trade
+            </button>
+            <button
+              type="button"
+              onClick={() => onSelectView('portfolio')}
+              aria-current={activeView === 'portfolio' ? 'page' : undefined}
+              className={cn(
+                'inline-flex cursor-pointer items-center gap-1.5 rounded-md px-3 py-1 text-xs font-semibold transition-colors',
+                activeView === 'portfolio'
+                  ? 'bg-secondary text-foreground'
+                  : 'text-muted-foreground hover:text-foreground'
+              )}
+            >
+              <span>My Portfolio</span>
+              {holdingsCount > 0 ? (
+                <span className="rounded bg-primary/15 px-1.5 py-0.5 font-mono text-[10px] leading-none font-bold text-primary">
+                  {holdingsCount}
+                </span>
+              ) : null}
+            </button>
+          </nav>
         </div>
 
         <div className="flex items-center gap-2">
@@ -86,7 +139,7 @@ export default function TopBar({
               title="Click to disconnect Solana wallet"
               className="h-9 gap-2 border border-primary/30 bg-primary/10 px-3 text-xs font-semibold text-primary hover:bg-primary/15"
             >
-              <span className="size-1.5 rounded-full bg-primary" />
+              <Wallet className="size-3.5" />
               <span className="font-mono tabular-nums">{shortenAddress(walletAddress)}</span>
               {walletBalances ? (
                 <span className="hidden font-mono tabular-nums text-foreground sm:inline">

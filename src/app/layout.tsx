@@ -19,9 +19,9 @@ const ibmPlexMono = IBM_Plex_Mono({
 });
 
 export const metadata: Metadata = {
-  title: 'slice | Fair-Price Fractional US Stocks & Gold on Solana',
+  title: 'slice | Fair-Price Fractional US Stocks and Gold on Solana',
   description:
-    'Check fair prices and buy fractional Nvidia, SpaceX, Apple, Tesla, S&P 500, Nasdaq 100, Google, or Gold in your local currency on Solana with real CoinGecko pricing and Jupiter route protection.',
+    'Check fair prices, buy and sell fractional Nvidia, SpaceX, Apple, Tesla, S&P 500, Nasdaq 100, Google, or Gold in your local currency on Solana with real CoinGecko pricing and Jupiter route protection.',
 };
 
 export default function RootLayout({

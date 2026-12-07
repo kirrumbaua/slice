@@ -9,7 +9,10 @@ export interface MarketHoursInfo {
 
 export type FairPriceStatus = 'fair' | 'caution' | 'overpriced';
 
+export type TradeSide = 'buy' | 'sell';
+
 export interface FairPriceInput {
+  side?: TradeSide;
   amountUsd: number;
   referenceUsd: number;
   effectiveExecutionUsd: number;
@@ -147,6 +150,7 @@ export function computeSafeSplitUsd(
 }
 
 export function evaluateFairPrice(input: FairPriceInput): FairPriceVerdict {
+  const side: TradeSide = input.side === 'sell' ? 'sell' : 'buy';
   const amountUsd = Math.max(0, Number.isFinite(input.amountUsd) ? input.amountUsd : 0);
   const referenceUsd = Number.isFinite(input.referenceUsd) && input.referenceUsd > 0 ? input.referenceUsd : 0;
   const effectiveExecutionUsd =
@@ -156,18 +160,33 @@ export function evaluateFairPrice(input: FairPriceInput): FairPriceVerdict {
   const bestPoolTvlUsd = Math.max(0, Number.isFinite(input.bestPoolTvlUsd) ? input.bestPoolTvlUsd : 0);
   const bankWireFeeUsd = input.bankWireFeeUsd ?? 25;
 
+  // Positive spreadPct always represents unfavorable slippage vs global reference:
+  // - On Buy: paying above global reference ((exec - ref) / ref)
+  // - On Sell: receiving below global reference ((ref - exec) / ref)
   const spreadPct =
-    referenceUsd > 0 ? ((effectiveExecutionUsd - referenceUsd) / referenceUsd) * 100 : 0;
-  // Exact value lost to above-reference execution: spend - (sharesOut * referenceUsd)
-  const extraCostUsd =
-    effectiveExecutionUsd > referenceUsd && referenceUsd > 0
-      ? amountUsd * ((effectiveExecutionUsd - referenceUsd) / effectiveExecutionUsd)
+    referenceUsd > 0
+      ? side === 'sell'
+        ? ((referenceUsd - effectiveExecutionUsd) / referenceUsd) * 100
+        : ((effectiveExecutionUsd - referenceUsd) / referenceUsd) * 100
       : 0;
+
+  const extraCostUsd =
+    referenceUsd > 0
+      ? side === 'sell'
+        ? effectiveExecutionUsd < referenceUsd
+          ? Math.min(amountUsd, amountUsd * ((referenceUsd - effectiveExecutionUsd) / referenceUsd))
+          : 0
+        : effectiveExecutionUsd > referenceUsd
+        ? amountUsd * ((effectiveExecutionUsd - referenceUsd) / effectiveExecutionUsd)
+        : 0
+      : 0;
+
   const savedVsBankWireUsd = Math.max(0, bankWireFeeUsd - extraCostUsd);
 
   let thinPoolTrapPct = 0;
   let savedVsWorstPoolUsd = 0;
   if (
+    side === 'buy' &&
     typeof input.worstPoolPriceUsd === 'number' &&
     Number.isFinite(input.worstPoolPriceUsd) &&
     input.worstPoolPriceUsd > effectiveExecutionUsd &&
@@ -176,15 +195,31 @@ export function evaluateFairPrice(input: FairPriceInput): FairPriceVerdict {
     thinPoolTrapPct = ((input.worstPoolPriceUsd - referenceUsd) / referenceUsd) * 100;
     const extraFraction = (input.worstPoolPriceUsd - effectiveExecutionUsd) / input.worstPoolPriceUsd;
     savedVsWorstPoolUsd = Math.max(0, extraFraction * amountUsd);
+  } else if (
+    side === 'sell' &&
+    typeof input.worstPoolPriceUsd === 'number' &&
+    Number.isFinite(input.worstPoolPriceUsd) &&
+    input.worstPoolPriceUsd > 0 &&
+    input.worstPoolPriceUsd < effectiveExecutionUsd &&
+    referenceUsd > 0
+  ) {
+    thinPoolTrapPct = ((referenceUsd - input.worstPoolPriceUsd) / referenceUsd) * 100;
+    const savedFraction = (effectiveExecutionUsd - input.worstPoolPriceUsd) / referenceUsd;
+    savedVsWorstPoolUsd = Math.max(0, savedFraction * amountUsd);
   }
 
   if (spreadPct > 2.0) {
     const recommendedSafeSplitUsd = computeSafeSplitUsd(amountUsd, bestPoolTvlUsd);
     return {
       status: 'overpriced',
-      headline: 'High markup detected on this order size',
+      headline:
+        side === 'sell'
+          ? 'High exit slippage detected on this sell size'
+          : 'High markup detected on this order size',
       summary:
-        'This order pushes through thin Solana liquidity and costs noticeably more than the global market price. Splitting into a smaller buy keeps the markup under 0.6%.',
+        side === 'sell'
+          ? 'This sell order pushes through thin Solana liquidity and receives noticeably less than the global market price. Splitting into a smaller sell keeps slippage under 0.6%.'
+          : 'This order pushes through thin Solana liquidity and costs noticeably more than the global market price. Splitting into a smaller buy keeps the markup under 0.6%.',
       spreadPct,
       extraCostUsd,
       savedVsBankWireUsd,
@@ -201,7 +236,9 @@ export function evaluateFairPrice(input: FairPriceInput): FairPriceVerdict {
       status: 'caution',
       headline: 'Wall Street is closed right now',
       summary:
-        'US stock markets are closed, so onchain market makers widen spreads slightly. You can still buy now or wait for the next US open for tighter pricing.',
+        side === 'sell'
+          ? 'US stock markets are closed, so onchain market makers widen spreads slightly. You can still sell now or wait for the next US open for tighter pricing.'
+          : 'US stock markets are closed, so onchain market makers widen spreads slightly. You can still buy now or wait for the next US open for tighter pricing.',
       spreadPct,
       extraCostUsd,
       savedVsBankWireUsd,
@@ -214,9 +251,14 @@ export function evaluateFairPrice(input: FairPriceInput): FairPriceVerdict {
   if (spreadPct > deepPoolFairCap) {
     return {
       status: 'caution',
-      headline: 'Mild markup above global reference price',
+      headline:
+        side === 'sell'
+          ? 'Mild exit spread below global reference price'
+          : 'Mild markup above global reference price',
       summary:
-        'The best Solana route carries a modest spread over the global composite price. Review the extra cost before swapping or try a slightly smaller slice.',
+        side === 'sell'
+          ? 'The best Solana route carries a modest discount below the global composite price. Review the spread before selling or try a slightly smaller slice.'
+          : 'The best Solana route carries a modest spread over the global composite price. Review the extra cost before swapping or try a slightly smaller slice.',
       spreadPct,
       extraCostUsd,
       savedVsBankWireUsd,
@@ -228,7 +270,8 @@ export function evaluateFairPrice(input: FairPriceInput): FairPriceVerdict {
 
   return {
     status: 'fair',
-    headline: 'Fair price verified on Solana',
+    headline:
+      side === 'sell' ? 'Fair exit price verified on Solana' : 'Fair price verified on Solana',
     summary:
       'Your best Jupiter route tracks the global CoinGecko reference price closely with no thin-pool surcharge and pennies in Solana network fees.',
     spreadPct,

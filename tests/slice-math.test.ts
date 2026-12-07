@@ -1,5 +1,8 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { ASSETS, CURRENCIES, getAssetById, getAssetBySymbol } from '@/lib/assets';
+import { ASSETS, CURRENCIES, getAssetById, getAssetBySymbol, SOL_MINT, USDC_MINT } from '@/lib/assets';
+import { getSellRawAmount, getSettlementMint } from '@/lib/jupiter';
 import {
   computeMarketHours,
   computePoolImpactPct,
@@ -274,5 +277,72 @@ describe('Currency, share, and percentage formatting', () => {
     expect(formatPct(3.42)).toBe('+3.42%');
     expect(formatPct(-5.4)).toBe('-5.40%');
     expect(formatPct(0)).toBe('0.00%');
+  });
+});
+
+describe('Sell-side Fair Price Shield and Jupiter raw amount conversion', () => {
+  it('returns fair exit verdict when sell execution tracks CoinGecko reference closely', () => {
+    const res = evaluateFairPrice({
+      side: 'sell',
+      amountUsd: 140,
+      referenceUsd: 140,
+      effectiveExecutionUsd: 139.58, // 0.30% below reference
+      bestPoolTvlUsd: 1_200_000,
+      isRegularHours: true,
+    });
+    expect(res.status).toBe('fair');
+    expect(res.spreadPct).toBeCloseTo(0.3, 2);
+    expect(res.headline).toContain('Fair exit price');
+    expect(res.extraCostUsd).toBeCloseTo(0.42, 2);
+  });
+
+  it('flags high exit slippage when large sell receives >2% below global reference', () => {
+    const res = evaluateFairPrice({
+      side: 'sell',
+      amountUsd: 12_000,
+      referenceUsd: 200,
+      effectiveExecutionUsd: 190, // 5.0% exit discount
+      bestPoolTvlUsd: 120_000,
+      isRegularHours: true,
+    });
+    expect(res.status).toBe('overpriced');
+    expect(res.spreadPct).toBeCloseTo(5.0, 2);
+    expect(res.extraCostUsd).toBeCloseTo(600, 1);
+    expect(res.recommendedSafeSplitUsd).not.toBeNull();
+    expect(res.recommendedSafeSplitUsd as number).toBeLessThan(12_000);
+  });
+
+  it('converts fractional xStock shares to Token-2022 8-decimal raw integers and settlement mints', () => {
+    const sell = getSellRawAmount(0.25, 8);
+    expect(sell.amountRaw).toBe('25000000');
+    expect(sell.sharesClean).toBeCloseTo(0.25, 8);
+
+    expect(getSettlementMint('USDC')).toEqual({ outputMint: USDC_MINT, outputDecimals: 6 });
+    expect(getSettlementMint('SOL')).toEqual({ outputMint: SOL_MINT, outputDecimals: 9 });
+  });
+});
+
+describe('UI copy hygiene regression checks', () => {
+  it('contains zero middots, zero em dashes, and zero read-only preview meta-text in src/', () => {
+    const srcRoot = path.resolve(process.cwd(), 'src');
+    const files: string[] = [];
+    const walk = (dir: string) => {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) walk(full);
+        else if (/\.(ts|tsx)$/.test(entry.name)) files.push(full);
+      }
+    };
+    walk(srcRoot);
+    expect(files.length).toBeGreaterThan(10);
+
+    for (const file of files) {
+      const text = fs.readFileSync(file, 'utf8');
+      expect(text, `Found middot in ${file}`).not.toContain('\u00b7');
+      expect(text, `Found em dash in ${file}`).not.toContain('\u2014');
+      expect(text.toLowerCase(), `Found read-only preview in ${file}`).not.toContain(
+        'read-only preview'
+      );
+    }
   });
 });
