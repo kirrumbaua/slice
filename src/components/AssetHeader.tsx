@@ -5,12 +5,12 @@ import NumberFlow from '@number-flow/react';
 import { cn } from 'cn';
 import {
   AlertTriangle,
+  BadgeCheck,
   CheckCircle2,
   ChevronDown,
   Clock,
   ShieldAlert,
   ShieldCheck,
-  Sparkles,
 } from 'lucide-react';
 import { CURRENCIES, CurrencyCode } from '@/lib/assets';
 import { LiveAssetQuote } from '@/lib/coingecko';
@@ -181,7 +181,7 @@ export default function AssetHeader({
           <div className="rounded-xl border border-primary/25 bg-card px-4 py-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex min-w-0 items-center gap-2 text-xs">
-                <Sparkles className="size-4 shrink-0 text-primary" />
+                <BadgeCheck className="size-4 shrink-0 text-primary" />
                 <span className="font-semibold text-foreground">
                   Best match: {issuerMatch.pickedIssuer} ({issuerMatch.pickedSymbol})
                 </span>

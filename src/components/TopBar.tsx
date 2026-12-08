@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Check, ChevronDown, Copy, ExternalLink, Globe, LogOut, Sparkles, Wallet } from 'lucide-react';
+import { Check, ChevronDown, Coins, Copy, ExternalLink, Globe, LogOut, Wallet } from 'lucide-react';
 import { cn } from 'cn';
 import { CURRENCIES, CURRENCY_LIST, CurrencyCode } from '@/lib/assets';
 import { PayTokenOption, WalletBalanceItem } from '@/lib/math/walletDigest';
@@ -172,7 +172,7 @@ export default function TopBar({
                   : 'text-muted-foreground hover:text-foreground'
               )}
             >
-              <Sparkles className="size-3.5" />
+              <Coins className="size-3.5" />
               Practice
             </button>
             <button

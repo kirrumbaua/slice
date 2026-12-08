@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react';
 import NumberFlow, { NumberFlowGroup } from '@number-flow/react';
 import { cn } from 'cn';
-import { ArrowRight, RefreshCw, RotateCcw, Search, Sparkles, Wallet } from 'lucide-react';
+import { ArrowRight, Coins, RefreshCw, RotateCcw, Search, Wallet } from 'lucide-react';
 import { CURRENCIES, CurrencyCode } from '@/lib/assets';
 import { LiveAssetQuote } from '@/lib/coingecko';
 import { formatFiat, formatPct, formatShares } from '@/lib/math/format';
@@ -155,7 +155,7 @@ export default function PortfolioView({
                 : 'text-muted-foreground hover:text-foreground'
             )}
           >
-            <Sparkles className="size-3.5" />
+            <Coins className="size-3.5" />
             Practice ($1,000)
           </button>
           <button

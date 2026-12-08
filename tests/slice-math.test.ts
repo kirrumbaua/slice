@@ -345,6 +345,7 @@ describe('UI copy hygiene regression checks', () => {
       expect(text.toLowerCase(), `Found read-only preview in ${file}`).not.toContain(
         'read-only preview'
       );
+      expect(text, `Found Sparkles AI-cliche icon in ${file}`).not.toMatch(/\bSparkles\b/);
     }
   });
 });

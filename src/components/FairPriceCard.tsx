@@ -16,7 +16,6 @@ import {
   Info,
   Loader2,
   ShieldCheck,
-  Sparkles,
   Wallet,
 } from 'lucide-react';
 import { CURRENCIES, CurrencyCode, SOL_MINT, USDC_MINT } from '@/lib/assets';
@@ -1207,7 +1206,6 @@ export default function FairPriceCard({
               onClick={handlePracticeSubmit}
               className="h-11 w-full rounded-xl text-sm font-bold"
             >
-              <Sparkles className="size-4" />
               {side === 'sell'
                 ? `Sell ${asset.name} (Practice)`
                 : `Buy ${asset.name} (Practice)`}
