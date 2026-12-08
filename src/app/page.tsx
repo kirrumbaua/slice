@@ -1,5 +1,5 @@
 import SliceApp from '@/components/SliceApp';
-import { ASSETS } from '@/lib/assets';
+import { CATALOG_ASSETS } from '@/lib/assets';
 import { AssetsSnapshot, getActiveCoinGeckoTier, getAssetsSnapshot } from '@/lib/coingecko';
 import { computeMarketHours } from '@/lib/math/fairPrice';
 
@@ -8,7 +8,7 @@ export const dynamic = 'force-dynamic';
 function buildFallbackSnapshot(): AssetsSnapshot {
   return {
     tier: getActiveCoinGeckoTier(),
-    assets: ASSETS.map((asset) => ({
+    assets: CATALOG_ASSETS.map((asset) => ({
       ...asset,
       priceUsd: 0,
       change24hPct: 0,
@@ -25,7 +25,7 @@ function buildFallbackSnapshot(): AssetsSnapshot {
       JPY: 151,
       SGD: 1.34,
     },
-    solUsd: 100,
+    solUsd: 0,
     marketHours: computeMarketHours(),
     updatedAt: Date.now(),
   };

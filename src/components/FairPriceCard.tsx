@@ -12,23 +12,25 @@ import {
   ChevronDown,
   Copy,
   ExternalLink,
+  Gift,
   Info,
   Loader2,
-  QrCode,
   ShieldCheck,
+  Sparkles,
   Wallet,
 } from 'lucide-react';
-import { CURRENCIES, CurrencyCode } from '@/lib/assets';
+import { CURRENCIES, CurrencyCode, SOL_MINT, USDC_MINT } from '@/lib/assets';
 import { AssetDexPool, LiveAssetQuote } from '@/lib/coingecko';
 import { FairPriceVerdict, MarketHoursInfo, TradeSide } from '@/lib/math/fairPrice';
 import { formatFiat, formatPct, formatShares } from '@/lib/math/format';
+import { PracticeAccount, PracticeTradeRecord, sanitizeDecimalInput } from '@/lib/math/practice';
+import { PayTokenOption } from '@/lib/math/walletDigest';
 import { detectSolanaProvider, executeSignedSwap } from '@/lib/wallet';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
   Card,
-  CardAction,
   CardContent,
   CardDescription,
   CardHeader,
@@ -45,21 +47,32 @@ import {
   DialogTrigger,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectLabel,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Separator } from '@/components/ui/separator';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import { WalletBalances } from './TopBar';
+import { IssuerMatchView } from './AssetHeader';
+import { AccountMode, WalletBalances } from './TopBar';
 
 export interface QuoteApiResponse {
   side: TradeSide;
   symbol: string;
   name: string;
   mint: string;
+  decimals: number;
   currency: CurrencyCode;
   fxRate: number;
-  payWith: 'USDC' | 'SOL';
+  payWith: string;
+  payMint: string;
   inputHuman: number;
   amountLocal: number;
   amountUsd: number;
@@ -78,6 +91,8 @@ export interface QuoteApiResponse {
   estimatedNetworkFeeUsd: number;
   estimatedNetworkFeeLocal: number;
   marketHours: MarketHoursInfo;
+  isEquityHoursRelevant?: boolean;
+  issuerMatch: IssuerMatchView | null;
   verdict: FairPriceVerdict & {
     extraCostLocal: number;
     savedVsBankWireLocal: number;
@@ -103,7 +118,7 @@ interface SwapBuildResponse {
   symbol: string;
   name: string;
   currency: CurrencyCode;
-  payWith: 'USDC' | 'SOL';
+  payWith: string;
   sharesIn: number;
   sharesOut: number;
   receiveAssetAmount: number;
@@ -129,6 +144,20 @@ interface FairPriceCardProps {
   asset: LiveAssetQuote;
   side: TradeSide;
   onSideChange: (next: TradeSide) => void;
+  accountMode: AccountMode;
+  onAccountModeChange: (next: AccountMode) => void;
+  practiceAccount: PracticeAccount;
+  onExecutePracticeTrade: (params: {
+    side: TradeSide;
+    spendUsd: number;
+    unitsToSell: number;
+    executionPriceUsd: number;
+    savedUsd: number;
+    mint: string;
+    symbol: string;
+    issuerLabel?: string;
+  }) => { ok: boolean; trade?: PracticeTradeRecord; error?: string };
+  onOpenPortfolio: () => void;
   currency: CurrencyCode;
   fxRate: number;
   solUsd: number;
@@ -136,8 +165,10 @@ interface FairPriceCardProps {
   onAmountTextChange: (next: string) => void;
   sharesText: string;
   onSharesTextChange: (next: string) => void;
-  payWith: 'USDC' | 'SOL';
-  onPayWithChange: (next: 'USDC' | 'SOL') => void;
+  payWith: string;
+  onPayWithChange: (next: string) => void;
+  customPayToken: PayTokenOption | null;
+  walletPayOptions: PayTokenOption[];
   quote: QuoteApiResponse | null;
   quoteLoading: boolean;
   quoteError: string | null;
@@ -154,6 +185,11 @@ export default function FairPriceCard({
   asset,
   side,
   onSideChange,
+  accountMode,
+  onAccountModeChange,
+  practiceAccount,
+  onExecutePracticeTrade,
+  onOpenPortfolio,
   currency,
   fxRate,
   solUsd,
@@ -163,6 +199,8 @@ export default function FairPriceCard({
   onSharesTextChange,
   payWith,
   onPayWithChange,
+  customPayToken,
+  walletPayOptions,
   quote,
   quoteLoading,
   quoteError,
@@ -173,6 +211,8 @@ export default function FairPriceCard({
   onSwapConfirmed,
 }: FairPriceCardProps) {
   const [proofOpen, setProofOpen] = useState(false);
+  const [techDetailsOpen, setTechDetailsOpen] = useState(false);
+  const [fairInfoOpen, setFairInfoOpen] = useState(false);
   const [actionLoading, setActionLoading] = useState<'swap' | 'verify' | null>(null);
   const [routeState, setRouteState] = useState<{
     key: string;
@@ -181,9 +221,15 @@ export default function FairPriceCard({
     explorerUrl?: string;
     error: string | null;
   } | null>(null);
+  const [practiceFeedback, setPracticeFeedback] = useState<{
+    key: string;
+    trade?: PracticeTradeRecord;
+    error?: string;
+  } | null>(null);
   const [shareOpen, setShareOpen] = useState(false);
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
   const [copiedKey, setCopiedKey] = useState<'blink' | 'receipt' | null>(null);
+  const [copyError, setCopyError] = useState<string | null>(null);
 
   const currencyCfg = CURRENCIES[currency];
   const numericAmount = Number(amountText.replace(/,/g, ''));
@@ -193,55 +239,121 @@ export default function FairPriceCard({
       ? Number.isFinite(numericShares) && numericShares > 0
       : Number.isFinite(numericAmount) && numericAmount > 0;
 
-  const currentActionKey = `${side}:${asset.symbol}:${currency}:${payWith}:${
+  const activeOutputMint = quote?.mint || asset.mint;
+  const activeOutputDecimals = quote?.decimals ?? asset.decimals;
+  const activeSymbol = quote?.symbol || asset.symbol;
+  const unitWord =
+    asset.unitLabel === 'oz' ? 'oz' : asset.unitLabel === 'coin' ? 'coins' : 'shares';
+
+  const currentActionKey = `${accountMode}:${side}:${activeOutputMint}:${currency}:${payWith}:${
     side === 'sell' ? sharesText : amountText
   }:${walletAddress || 'guest'}`;
 
-  const activeRoute =
-    routeState && routeState.key === currentActionKey ? routeState : null;
+  const activeRoute = routeState && routeState.key === currentActionKey ? routeState : null;
+  const activePracticeFeedback =
+    practiceFeedback && practiceFeedback.key === currentActionKey ? practiceFeedback : null;
 
-  const ownedHolding = useMemo(
-    () => walletBalances?.holdings.find((h) => h.symbol === asset.symbol) ?? null,
-    [walletBalances, asset.symbol]
+  const practicePosition = useMemo(
+    () =>
+      practiceAccount.positions.find(
+        (p) => p.mint === activeOutputMint || p.mint === asset.mint || p.symbol === asset.symbol
+      ) ?? null,
+    [practiceAccount.positions, activeOutputMint, asset.mint, asset.symbol]
   );
-  const ownedShares = ownedHolding?.balance ?? 0;
 
-  // Determine real wallet balance sufficiency cleanly so $0-wallet judges never hit ugly wallet errors
+  const ownedRealHolding = useMemo(
+    () =>
+      walletBalances?.holdings.find(
+        (h) => h.mint === activeOutputMint || h.symbol === asset.symbol
+      ) ?? null,
+    [walletBalances, activeOutputMint, asset.symbol]
+  );
+
+  const ownedUnits =
+    accountMode === 'practice'
+      ? practicePosition?.units ?? 0
+      : ownedRealHolding?.balance ?? 0;
+
+  // Wallet balance sufficiency check in Real Wallet mode
   const balanceCheck = useMemo(() => {
+    if (accountMode === 'practice') {
+      if (side === 'sell') {
+        if (ownedUnits <= 0) {
+          return {
+            known: true,
+            sufficient: false,
+            note: `You do not own any ${asset.name} in Practice mode yet. Buy a practice slice first or preview live exit rates below.`,
+          };
+        }
+        if (numericShares > ownedUnits + 1e-8) {
+          return {
+            known: true,
+            sufficient: false,
+            note: `Practice balance holds ${formatShares(ownedUnits)} ${unitWord}. Choose a smaller amount to sell.`,
+          };
+        }
+        return { known: true, sufficient: true, note: null };
+      }
+
+      const neededUsd = quote?.amountUsd ?? (fxRate > 0 ? numericAmount / fxRate : 0);
+      if (neededUsd > practiceAccount.cashUsd + 0.01) {
+        return {
+          known: true,
+          sufficient: false,
+          note: `Practice cash left is ${formatFiat(
+            practiceAccount.cashUsd * fxRate,
+            currency
+          )}. Lower the amount or reset practice cash in My Money.`,
+        };
+      }
+      return { known: true, sufficient: true, note: null };
+    }
+
     if (!walletAddress || !walletBalances) {
       return { known: false, sufficient: false, note: null as string | null };
     }
+
     if (side === 'sell') {
-      if (ownedShares <= 0) {
+      if (ownedUnits <= 0) {
         return {
           known: true,
           sufficient: false,
-          note: `This wallet holds 0 ${asset.symbol}. You can still verify the live Solana exit route below.`,
+          note: `Your wallet holds 0 ${activeSymbol}. You can still preview the live exit quote below.`,
         };
       }
-      if (numericShares > ownedShares + 1e-9) {
+      if (numericShares > ownedUnits + 1e-9) {
         return {
           known: true,
           sufficient: false,
-          note: `Insufficient ${asset.symbol} balance. Wallet holds ${formatShares(ownedShares)} shares.`,
+          note: `Wallet holds ${formatShares(ownedUnits)} ${unitWord}. Lower the amount to match your balance.`,
         };
       }
       return { known: true, sufficient: true, note: null };
     }
 
     const neededInput = quote?.inputHuman ?? 0;
+    if (customPayToken) {
+      if (neededInput > 0 && customPayToken.balance < neededInput) {
+        return {
+          known: true,
+          sufficient: false,
+          note: `Not enough ${customPayToken.symbol} (${customPayToken.balance.toFixed(
+            4
+          )} available). Switch payment coin or lower the amount.`,
+        };
+      }
+      return { known: true, sufficient: customPayToken.balance > 0, note: null };
+    }
+
     if (payWith === 'SOL') {
-      // Reserve 0.005 SOL for Solana rent and fees
       const spendableSol = Math.max(0, walletBalances.solBalance - 0.005);
       if (neededInput > 0 && spendableSol < neededInput) {
         return {
           known: true,
           sufficient: false,
-          note: `Insufficient SOL balance (${walletBalances.solBalance.toFixed(
+          note: `Available Solana balance is ${walletBalances.solBalance.toFixed(
             4
-          )} SOL available, needs ~${neededInput.toFixed(
-            4
-          )} SOL plus fee). You can still verify the mainnet route below.`,
+          )} SOL. You can still preview the live order below.`,
         };
       }
       return { known: true, sufficient: walletBalances.solBalance > 0.005, note: null };
@@ -251,21 +363,48 @@ export default function FairPriceCard({
       return {
         known: true,
         sufficient: false,
-        note: `Insufficient USDC balance ($${walletBalances.usdcBalance.toFixed(
+        note: `Available Digital Dollar balance is $${walletBalances.usdcBalance.toFixed(
           2
-        )} available, needs $${neededInput.toFixed(
-          2
-        )} USDC). You can still verify the mainnet route below.`,
+        )}. You can still preview the live order below.`,
       };
     }
     return { known: true, sufficient: walletBalances.usdcBalance > 0, note: null };
-  }, [walletAddress, walletBalances, side, ownedShares, asset.symbol, numericShares, quote, payWith]);
+  }, [
+    accountMode,
+    side,
+    ownedUnits,
+    asset.name,
+    numericShares,
+    unitWord,
+    quote,
+    fxRate,
+    numericAmount,
+    practiceAccount.cashUsd,
+    currency,
+    walletAddress,
+    walletBalances,
+    activeSymbol,
+    customPayToken,
+    payWith,
+  ]);
 
   const matchedBuyPreset = useMemo(() => {
     if (side !== 'buy') return '';
     const match = currencyCfg.presets.find((p) => Math.abs(numericAmount - p) < 0.001);
     return match ? String(match) : '';
   }, [side, currencyCfg.presets, numericAmount]);
+
+  const matchedSellPreset = useMemo(() => {
+    if (side !== 'sell') return '';
+    if (ownedUnits > 0) {
+      for (const pct of [0.25, 0.5, 0.75, 1]) {
+        const target = Number((ownedUnits * pct).toFixed(6));
+        if (Math.abs(numericShares - target) < 0.0005) return String(pct);
+      }
+      return '';
+    }
+    return DEMO_SELL_SHARE_PRESETS.includes(sharesText) ? sharesText : '';
+  }, [side, ownedUnits, numericShares, sharesText]);
 
   const quoteAmountUsd = quote?.amountUsd;
   const blinkUrl = useMemo(() => {
@@ -283,7 +422,7 @@ export default function FairPriceCard({
     if (!shareOpen) return;
     let cancelled = false;
     QRCode.toDataURL(solanaPayUri, {
-      width: 224,
+      width: 220,
       margin: 1,
       color: {
         dark: '#090A0C',
@@ -308,17 +447,23 @@ export default function FairPriceCard({
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         side,
-        symbol: asset.symbol,
+        symbol: activeSymbol,
+        name: asset.name,
+        outputMint: activeOutputMint,
+        outputDecimals: activeOutputDecimals,
         amountLocal: side === 'buy' ? numericAmount : undefined,
         shares: side === 'sell' ? numericShares : undefined,
         currency,
         payWith,
+        payMint: customPayToken?.mint,
+        payDecimals: customPayToken?.decimals,
+        payPriceUsd: customPayToken?.priceUsd,
         userPublicKey: includeWallet && walletAddress ? walletAddress : undefined,
       }),
     });
     const data = (await res.json()) as SwapBuildResponse;
     if (!res.ok) {
-      throw new Error(data.error || 'Unable to prepare Solana route right now.');
+      throw new Error(data.error || 'Unable to prepare your live order right now.');
     }
     return data;
   }
@@ -335,7 +480,7 @@ export default function FairPriceCard({
       setRouteState({
         key: reqKey,
         data: null,
-        error: err instanceof Error ? err.message : 'Unable to verify Solana route right now.',
+        error: err instanceof Error ? err.message : 'Unable to preview live order right now.',
       });
     } finally {
       setActionLoading(null);
@@ -356,7 +501,7 @@ export default function FairPriceCard({
     try {
       const data = await requestSwapPayload(true);
       if (!data.swapTransaction) {
-        throw new Error(data.note || 'Jupiter could not assemble a swap transaction right now.');
+        throw new Error(data.note || 'Could not assemble a ready-to-sign order right now.');
       }
       const { signature, explorerUrl } = await executeSignedSwap(
         detected.provider,
@@ -374,18 +519,57 @@ export default function FairPriceCard({
       setRouteState({
         key: reqKey,
         data: null,
-        error: err instanceof Error ? err.message : 'Swap could not be completed.',
+        error: err instanceof Error ? err.message : 'Order could not be completed.',
       });
     } finally {
       setActionLoading(null);
     }
   }
 
+  function handlePracticeSubmit() {
+    if (!hasValidInput || !quote) return;
+    const savedUsd =
+      (quote.verdict.savedVsWorstPoolUsd || 0) +
+      (quote.issuerMatch && fxRate > 0 ? quote.issuerMatch.savedOnOrderVsWorstLocal / fxRate : 0);
+
+    const res = onExecutePracticeTrade({
+      side,
+      spendUsd: quote.amountUsd,
+      unitsToSell: numericShares,
+      executionPriceUsd: quote.effectiveExecutionUsd,
+      savedUsd,
+      mint: activeOutputMint,
+      symbol: quote.issuerMatch?.pickedSymbol || activeSymbol,
+      issuerLabel: quote.issuerMatch?.pickedIssuer,
+    });
+
+    setPracticeFeedback({
+      key: currentActionKey,
+      trade: res.trade,
+      error: res.error,
+    });
+  }
+
   function handleFillMaxBuy() {
+    if (accountMode === 'practice') {
+      const localVal = practiceAccount.cashUsd * fxRate;
+      if (localVal > 0) {
+        onAmountTextChange(currency === 'JPY' ? String(Math.floor(localVal)) : localVal.toFixed(2));
+      }
+      return;
+    }
     if (!walletBalances) return;
+    if (customPayToken) {
+      const localVal = customPayToken.valueUsd * fxRate;
+      if (localVal > 0) {
+        onAmountTextChange(currency === 'JPY' ? String(Math.floor(localVal)) : localVal.toFixed(2));
+      }
+      return;
+    }
     if (payWith === 'SOL') {
+      if (solUsd <= 0) return;
       const usableSol = Math.max(0, walletBalances.solBalance - 0.01);
-      const localVal = usableSol * (solUsd > 0 ? solUsd : 100) * fxRate;
+      const localVal = usableSol * solUsd * fxRate;
       if (localVal > 0) {
         onAmountTextChange(currency === 'JPY' ? String(Math.floor(localVal)) : localVal.toFixed(2));
       }
@@ -398,31 +582,54 @@ export default function FairPriceCard({
   }
 
   async function handleCopy(text: string, key: 'blink' | 'receipt') {
+    setCopyError(null);
     try {
       await navigator.clipboard.writeText(text);
       setCopiedKey(key);
       window.setTimeout(() => setCopiedKey(null), 1800);
     } catch {
-      // Clipboard blocked in non-HTTPS context
+      setCopyError('Clipboard access was blocked by your browser. Select and copy the link manually.');
     }
   }
 
   const verdict = quote?.verdict;
   const shareDigits = quote && quote.sharesOut > 0 && quote.sharesOut < 0.01 ? 6 : 4;
   const fiatDecimals = currency === 'JPY' ? 0 : 2;
+  const availablePayOptions = useMemo(() => {
+    const base: Array<{ value: string; label: string }> = [
+      { value: 'USDC', label: 'Digital Dollar (USDC)' },
+    ];
+    if (activeOutputMint !== SOL_MINT) {
+      base.push({ value: 'SOL', label: 'Solana (SOL)' });
+    }
+    for (const opt of walletPayOptions) {
+      if (
+        opt.mint === USDC_MINT ||
+        opt.mint === SOL_MINT ||
+        opt.mint === activeOutputMint ||
+        base.some((b) => b.value === opt.symbol)
+      ) {
+        continue;
+      }
+      base.push({
+        value: opt.symbol,
+        label: `${opt.symbol} ($${opt.valueUsd.toFixed(0)} held)`,
+      });
+    }
+    return base;
+  }, [activeOutputMint, walletPayOptions]);
 
   const receiptText = quote
     ? side === 'sell'
-      ? `Slice Fair Price Check: Sell ${formatShares(quote.sharesIn)} ${asset.name} (${
-          asset.symbol
-        }) for ${formatFiat(quote.receiveLocal, currency)} via ${
-          quote.jupiterRouteLabels.join(' + ') || 'Jupiter'
-        }. Spread vs CoinGecko: ${formatPct(quote.verdict.spreadPct)}.`
-      : `Slice Fair Price Check: ${formatFiat(quote.amountLocal, currency)} -> ${formatShares(
-          quote.sharesOut
-        )} ${asset.name} (${asset.symbol}) on Solana via ${
-          quote.jupiterRouteLabels.join(' + ') || 'Jupiter'
-        }. Spread vs CoinGecko: ${formatPct(quote.verdict.spreadPct)}. Blink: ${blinkUrl}`
+      ? `Slice Fair Price Check: Sell ${formatShares(quote.sharesIn)} ${asset.name} for ${formatFiat(
+          quote.receiveLocal,
+          currency
+        )}. Spread vs CoinGecko: ${formatPct(quote.verdict.spreadPct)}.`
+      : `Slice Gift & Price Check: ${formatFiat(quote.amountLocal, currency)} of ${asset.name}${
+          quote.issuerMatch ? ` via ${quote.issuerMatch.pickedIssuer}` : ''
+        } (${formatShares(quote.sharesOut)} ${unitWord}). Spread vs CoinGecko: ${formatPct(
+          quote.verdict.spreadPct
+        )}. Link: ${blinkUrl}`
     : '';
 
   const shieldBadge = useMemo(() => {
@@ -432,11 +639,9 @@ export default function FairPriceCard({
     if (verdict.status === 'overpriced') {
       return {
         variant: 'destructive' as const,
-        className: 'font-mono text-[11px] font-semibold tabular-nums',
+        className: 'font-mono text-xs font-semibold tabular-nums',
         label:
-          side === 'sell'
-            ? `High slippage (${spreadText})`
-            : `Overpaying (${spreadText})`,
+          side === 'sell' ? `High discount (${spreadText})` : `Overpaying (${spreadText})`,
       };
     }
 
@@ -444,16 +649,16 @@ export default function FairPriceCard({
       return {
         variant: 'secondary' as const,
         className:
-          'border border-primary/30 bg-primary/10 font-mono text-[11px] font-semibold tabular-nums text-primary',
+          'border border-primary/30 bg-primary/10 font-mono text-xs font-semibold tabular-nums text-primary',
         label: `Fair price (${spreadText})`,
       };
     }
 
-    if (!quote.marketHours.isRegularHours && verdict.spreadPct <= 0.6) {
+    if (quote.isEquityHoursRelevant && !quote.marketHours.isRegularHours && verdict.spreadPct <= 0.6) {
       return {
         variant: 'secondary' as const,
         className:
-          'border border-border bg-secondary font-mono text-[11px] font-semibold tabular-nums text-foreground',
+          'border border-border bg-secondary font-mono text-xs font-semibold tabular-nums text-foreground',
         label: `Fair price (${spreadText})`,
       };
     }
@@ -461,58 +666,74 @@ export default function FairPriceCard({
     return {
       variant: 'secondary' as const,
       className:
-        'border border-amber-500/30 bg-amber-500/10 font-mono text-[11px] font-semibold tabular-nums text-amber-300',
+        'border border-amber-500/30 bg-amber-500/10 font-mono text-xs font-semibold tabular-nums text-amber-300',
       label: side === 'sell' ? `Slight spread (${spreadText})` : `Slight markup (${spreadText})`,
     };
   }, [verdict, quote, side]);
 
   const marketsSummary = quote
-    ? `${quote.proof.poolsCompared} markets checked`
+    ? `${quote.proof.poolsCompared} ${quote.proof.poolsCompared === 1 ? 'market' : 'markets'} checked`
     : 'Live market check';
 
-  const canExecuteLiveSwap = Boolean(walletAddress && balanceCheck.sufficient && quote && hasValidInput);
+  const canExecuteLiveSwap = Boolean(
+    accountMode === 'wallet' && walletAddress && balanceCheck.sufficient && quote && hasValidInput
+  );
+  const canExecutePractice = Boolean(
+    accountMode === 'practice' && balanceCheck.sufficient && quote && hasValidInput
+  );
 
   return (
     <Card
       aria-label="Fair price order ticket"
       className="gap-4 border border-border bg-card py-5 ring-0 lg:sticky lg:top-[76px] [--card-spacing:--spacing(5)]"
     >
-      <CardHeader className="items-center">
-        <div className="flex flex-col gap-0.5">
-          <CardTitle className="text-[15px] font-bold tracking-[-0.02em] text-foreground sm:text-base">
-            {side === 'sell' ? `Sell ${asset.name}` : `Buy ${asset.name}`}
-          </CardTitle>
-          <CardDescription className="text-xs">
-            {side === 'sell'
-              ? 'Check exit slippage before you sell on Solana'
-              : 'Check for hidden markups before you buy'}
-          </CardDescription>
-        </div>
+      <CardHeader className="flex flex-col gap-3">
+        <div className="flex items-start justify-between gap-2">
+          <div className="flex flex-col gap-0.5">
+            <CardTitle className="text-base font-bold tracking-[-0.02em] text-foreground">
+              {side === 'sell' ? `Sell ${asset.name}` : `Buy ${asset.name}`}
+            </CardTitle>
+            <CardDescription className="text-xs">
+              {accountMode === 'practice'
+                ? 'Free practice account using real live prices'
+                : side === 'sell'
+                ? 'Check fair exit pricing before you sell'
+                : 'Best issuer and fair price checked live'}
+            </CardDescription>
+          </div>
 
-        <CardAction>
-          <Tabs value={payWith} onValueChange={(v) => onPayWithChange(v as 'USDC' | 'SOL')}>
-            <TabsList className="h-8 border border-border bg-background p-0.5">
-              <TabsTrigger
-                value="USDC"
-                className="px-2.5 text-xs font-semibold data-active:border-transparent data-active:bg-secondary data-active:text-foreground dark:data-active:bg-secondary"
-              >
-                USDC
-              </TabsTrigger>
-              <TabsTrigger
-                value="SOL"
-                className="px-2.5 text-xs font-semibold data-active:border-transparent data-active:bg-secondary data-active:text-foreground dark:data-active:bg-secondary"
-              >
-                SOL
-              </TabsTrigger>
-            </TabsList>
-          </Tabs>
-        </CardAction>
+          {/* Mobile Account Mode Switch (visible below md where TopBar switcher hides) */}
+          <div className="flex shrink-0 items-center gap-0.5 rounded-lg border border-border bg-background p-0.5 md:hidden">
+            <button
+              type="button"
+              onClick={() => onAccountModeChange('practice')}
+              className={cn(
+                'cursor-pointer rounded-md px-2 py-1 text-xs font-semibold',
+                accountMode === 'practice'
+                  ? 'bg-primary/15 text-primary'
+                  : 'text-muted-foreground'
+              )}
+            >
+              Practice
+            </button>
+            <button
+              type="button"
+              onClick={() => onAccountModeChange('wallet')}
+              className={cn(
+                'cursor-pointer rounded-md px-2 py-1 text-xs font-semibold',
+                accountMode === 'wallet' ? 'bg-secondary text-foreground' : 'text-muted-foreground'
+              )}
+            >
+              Real
+            </button>
+          </div>
+        </div>
       </CardHeader>
 
       <CardContent className="flex flex-col gap-4">
         {/* Buy / Sell Segmented Switcher */}
         <Tabs value={side} onValueChange={(v) => onSideChange(v as TradeSide)}>
-          <TabsList className="grid h-9 w-full grid-cols-2 border border-border bg-background p-0.5">
+          <TabsList className="grid h-10 w-full grid-cols-2 border border-border bg-background p-0.5">
             <TabsTrigger
               value="buy"
               className="text-xs font-bold data-active:border-transparent data-active:bg-primary data-active:text-primary-foreground dark:data-active:bg-primary dark:data-active:text-primary-foreground"
@@ -528,6 +749,35 @@ export default function FairPriceCard({
           </TabsList>
         </Tabs>
 
+        {/* Payment Method Row (shown cleanly in Real Wallet mode) */}
+        {accountMode === 'wallet' ? (
+          <div className="flex items-center justify-between gap-2 text-xs">
+            <span className="font-medium text-muted-foreground">
+              {side === 'sell' ? 'Receive in' : 'Pay with'}
+            </span>
+            <Select value={payWith} onValueChange={onPayWithChange}>
+              <SelectTrigger
+                aria-label={side === 'sell' ? 'Receive currency' : 'Payment currency'}
+                className="data-[size=default]:h-8 w-auto min-w-[168px] border-border bg-background px-2.5 text-xs font-semibold"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent align="end">
+                <SelectGroup>
+                  <SelectLabel>
+                    {side === 'sell' ? 'Receive proceeds in' : 'Pay with any coin you hold'}
+                  </SelectLabel>
+                  {availablePayOptions.map((opt) => (
+                    <SelectItem key={opt.value} value={opt.value} className="text-xs">
+                      {opt.label}
+                    </SelectItem>
+                  ))}
+                </SelectGroup>
+              </SelectContent>
+            </Select>
+          </div>
+        ) : null}
+
         {side === 'buy' ? (
           /* BUY INPUT: Local Currency Spend */
           <div className="flex flex-col gap-2.5">
@@ -536,16 +786,29 @@ export default function FairPriceCard({
                 You spend ({currencyCfg.name})
               </label>
               <div className="flex items-center gap-2 font-mono tabular-nums">
-                {walletAddress && walletBalances ? (
+                {accountMode === 'practice' ? (
                   <button
                     type="button"
                     onClick={handleFillMaxBuy}
-                    className="cursor-pointer text-[11px] text-muted-foreground transition-colors hover:text-primary"
+                    className="cursor-pointer text-xs text-primary transition-colors hover:underline"
                   >
-                    Bal:{' '}
-                    {payWith === 'SOL'
-                      ? `${walletBalances.solBalance.toFixed(4)} SOL`
-                      : `$${walletBalances.usdcBalance.toFixed(2)} USDC`}
+                    Practice cash: {formatFiat(practiceAccount.cashUsd * fxRate, currency)}
+                  </button>
+                ) : walletAddress && walletBalances ? (
+                  <button
+                    type="button"
+                    onClick={handleFillMaxBuy}
+                    disabled={payWith === 'SOL' && solUsd <= 0}
+                    className="cursor-pointer text-xs text-muted-foreground transition-colors hover:text-primary disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    Balance:{' '}
+                    {customPayToken
+                      ? `${customPayToken.balance.toFixed(4)} ${customPayToken.symbol}`
+                      : payWith === 'SOL'
+                      ? solUsd > 0
+                        ? `${walletBalances.solBalance.toFixed(4)} SOL`
+                        : 'SOL price loading'
+                      : `$${walletBalances.usdcBalance.toFixed(2)}`}
                   </button>
                 ) : quote && currency !== 'USD' ? (
                   <span>≈ {formatFiat(quote.amountUsd, 'USD')}</span>
@@ -562,12 +825,9 @@ export default function FairPriceCard({
                 type="text"
                 inputMode="decimal"
                 value={amountText}
-                onChange={(e) => {
-                  const cleaned = e.target.value.replace(/[^0-9.]/g, '');
-                  onAmountTextChange(cleaned);
-                }}
+                onChange={(e) => onAmountTextChange(sanitizeDecimalInput(e.target.value))}
                 placeholder={String(currencyCfg.defaultAmount)}
-                className="h-auto border-0 bg-transparent px-2 py-0 font-mono text-3xl font-semibold tracking-[-0.02em] tabular-nums text-foreground shadow-none focus-visible:border-transparent focus-visible:ring-0 md:text-3xl dark:bg-transparent"
+                className="h-auto border-0 bg-transparent px-2 py-0 font-mono text-2xl font-semibold tracking-[-0.02em] tabular-nums text-foreground shadow-none focus-visible:border-transparent focus-visible:ring-0 sm:text-3xl dark:bg-transparent"
               />
               <span className="font-mono text-xs font-semibold text-muted-foreground select-none">
                 {currency}
@@ -590,7 +850,7 @@ export default function FairPriceCard({
                 <ToggleGroupItem
                   key={preset}
                   value={String(preset)}
-                  className="h-8 border-border bg-background/70 font-mono text-xs font-medium tabular-nums text-muted-foreground hover:bg-secondary hover:text-foreground data-[state=on]:border-primary/70 data-[state=on]:bg-primary/12 data-[state=on]:text-primary"
+                  className="h-9 border-border bg-background/70 font-mono text-xs font-medium tabular-nums text-muted-foreground hover:bg-secondary hover:text-foreground data-[state=on]:border-primary/70 data-[state=on]:bg-primary/12 data-[state=on]:text-primary"
                 >
                   {formatFiat(preset, currency, { decimals: 0 })}
                 </ToggleGroupItem>
@@ -598,15 +858,15 @@ export default function FairPriceCard({
             </ToggleGroup>
           </div>
         ) : (
-          /* SELL INPUT: Fractional Shares to Sell */
+          /* SELL INPUT: Fractional Units to Sell */
           <div className="flex flex-col gap-2.5">
             <div className="flex items-center justify-between text-xs text-muted-foreground">
               <label htmlFor="slice-shares-input" className="font-medium">
-                Shares to sell ({asset.symbol})
+                Amount to sell ({asset.name})
               </label>
-              <span className="font-mono text-[11px] tabular-nums">
-                {walletAddress && walletBalances
-                  ? `Owned: ${formatShares(ownedShares)} ${asset.symbol}`
+              <span className="font-mono text-xs tabular-nums">
+                {ownedUnits > 0
+                  ? `Owned: ${formatShares(ownedUnits)} ${unitWord}`
                   : quote
                   ? `≈ ${formatFiat(quote.amountLocal, currency)}`
                   : ''}
@@ -619,67 +879,78 @@ export default function FairPriceCard({
                 type="text"
                 inputMode="decimal"
                 value={sharesText}
-                onChange={(e) => {
-                  const cleaned = e.target.value.replace(/[^0-9.]/g, '');
-                  onSharesTextChange(cleaned);
-                }}
+                onChange={(e) => onSharesTextChange(sanitizeDecimalInput(e.target.value))}
                 placeholder="0.5"
-                className="h-auto border-0 bg-transparent px-0 py-0 font-mono text-3xl font-semibold tracking-[-0.02em] tabular-nums text-foreground shadow-none focus-visible:border-transparent focus-visible:ring-0 md:text-3xl dark:bg-transparent"
+                className="h-auto border-0 bg-transparent px-0 py-0 font-mono text-2xl font-semibold tracking-[-0.02em] tabular-nums text-foreground shadow-none focus-visible:border-transparent focus-visible:ring-0 sm:text-3xl dark:bg-transparent"
               />
               <span className="font-mono text-xs font-semibold text-muted-foreground select-none">
-                {asset.symbol}
+                {unitWord}
               </span>
             </div>
 
-            {ownedShares > 0 ? (
-              <div className="grid grid-cols-4 gap-2">
-                {[0.25, 0.5, 0.75, 1].map((pct) => {
-                  const target = Number((ownedShares * pct).toFixed(6));
-                  return (
-                    <Button
-                      key={pct}
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => onSharesTextChange(String(target))}
-                      className="h-8 border-border bg-background/70 font-mono text-xs font-medium tabular-nums text-muted-foreground hover:bg-secondary hover:text-foreground"
-                    >
-                      {pct === 1 ? 'Max' : `${Math.round(pct * 100)}%`}
-                    </Button>
-                  );
-                })}
-              </div>
-            ) : (
-              <div className="grid grid-cols-3 gap-2">
-                {DEMO_SELL_SHARE_PRESETS.map((preset) => (
-                  <Button
-                    key={preset}
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => onSharesTextChange(preset)}
-                    className={cn(
-                      'h-8 border-border bg-background/70 font-mono text-xs font-medium tabular-nums hover:bg-secondary hover:text-foreground',
-                      sharesText === preset
-                        ? 'border-primary/70 bg-primary/12 text-primary'
-                        : 'text-muted-foreground'
-                    )}
+            {ownedUnits > 0 ? (
+              <ToggleGroup
+                type="single"
+                variant="outline"
+                size="sm"
+                spacing={2}
+                value={matchedSellPreset}
+                onValueChange={(val) => {
+                  if (!val) return;
+                  const pct = Number(val);
+                  if (Number.isFinite(pct) && pct > 0) {
+                    onSharesTextChange(String(Number((ownedUnits * pct).toFixed(6))));
+                  }
+                }}
+                aria-label="Sell share presets"
+                className="grid w-full grid-cols-4"
+              >
+                {[0.25, 0.5, 0.75, 1].map((pct) => (
+                  <ToggleGroupItem
+                    key={pct}
+                    value={String(pct)}
+                    className="h-9 border-border bg-background/70 font-mono text-xs font-medium tabular-nums text-muted-foreground hover:bg-secondary hover:text-foreground data-[state=on]:border-primary/70 data-[state=on]:bg-primary/12 data-[state=on]:text-primary"
                   >
-                    {preset} {preset === '1' ? 'share' : 'shares'}
-                  </Button>
+                    {pct === 1 ? 'All' : `${Math.round(pct * 100)}%`}
+                  </ToggleGroupItem>
                 ))}
-              </div>
+              </ToggleGroup>
+            ) : (
+              <ToggleGroup
+                type="single"
+                variant="outline"
+                size="sm"
+                spacing={2}
+                value={matchedSellPreset}
+                onValueChange={(val) => {
+                  if (val) onSharesTextChange(val);
+                }}
+                aria-label="Sample sell amounts"
+                className="grid w-full grid-cols-3"
+              >
+                {DEMO_SELL_SHARE_PRESETS.map((preset) => (
+                  <ToggleGroupItem
+                    key={preset}
+                    value={preset}
+                    className="h-9 border-border bg-background/70 font-mono text-xs font-medium tabular-nums text-muted-foreground hover:bg-secondary hover:text-foreground data-[state=on]:border-primary/70 data-[state=on]:bg-primary/12 data-[state=on]:text-primary"
+                  >
+                    {preset} {preset === '1' ? asset.unitLabel : unitWord}
+                  </ToggleGroupItem>
+                ))}
+              </ToggleGroup>
             )}
           </div>
         )}
 
-        {/* Estimated Output Box */}
-        <div className="flex items-center justify-between gap-3 rounded-xl border border-border bg-background/70 px-3.5 py-3">
+        <Separator />
+
+        {/* Flattened Estimated Output Row (zero nested card container) */}
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-col gap-0.5">
-            <span className="text-[11px] font-medium text-muted-foreground">
-              {side === 'sell' ? `Estimated ${payWith} received` : 'Estimated shares received'}
+            <span className="text-xs font-medium text-muted-foreground">
+              {side === 'sell' ? 'Estimated cash received' : `Estimated ${asset.name} received`}
             </span>
-            <div className="flex items-baseline gap-1.5">
+            <div className="flex flex-wrap items-baseline gap-1.5">
               {quoteLoading && !quote ? (
                 <Skeleton className="mt-0.5 h-7 w-36" />
               ) : quote ? (
@@ -696,11 +967,13 @@ export default function FairPriceCard({
                         }}
                       />
                     </span>
-                    <span className="font-mono text-xs font-medium text-muted-foreground">
-                      {quote.payWith === 'SOL'
-                        ? `(${quote.receiveAssetAmount.toFixed(4)} SOL)`
-                        : `(${quote.receiveAssetAmount.toFixed(2)} USDC)`}
-                    </span>
+                    {accountMode === 'wallet' ? (
+                      <span className="font-mono text-xs font-medium text-muted-foreground">
+                        {quote.payWith === 'SOL'
+                          ? `(${quote.receiveAssetAmount.toFixed(4)} SOL)`
+                          : `(${quote.receiveAssetAmount.toFixed(2)} USDC)`}
+                      </span>
+                    ) : null}
                   </>
                 ) : (
                   <>
@@ -714,37 +987,29 @@ export default function FairPriceCard({
                         }}
                       />
                     </span>
-                    <span className="text-xs font-medium text-muted-foreground">
-                      shares of {asset.name}
-                    </span>
+                    <span className="text-xs font-medium text-muted-foreground">{unitWord}</span>
                   </>
                 )
               ) : (
                 <span className="text-xs text-muted-foreground">
                   {side === 'sell'
-                    ? 'Enter shares to check exit rate'
-                    : 'Enter an amount to check shares'}
+                    ? 'Enter an amount to check exit value'
+                    : 'Enter an amount to check live quote'}
                 </span>
               )}
             </div>
           </div>
 
           {quote ? (
-            <div className="flex flex-col items-end gap-0.5 text-right font-mono text-[11px] tabular-nums text-muted-foreground">
+            <div className="flex flex-col items-end gap-0.5 text-right font-mono text-xs tabular-nums text-muted-foreground">
               <span className="font-medium text-foreground">
-                {side === 'sell'
-                  ? `${formatShares(quote.sharesIn)} ${asset.symbol}`
-                  : quote.payWith === 'SOL'
-                  ? `${quote.inputHuman.toLocaleString('en-US', {
-                      minimumFractionDigits: 4,
-                      maximumFractionDigits: 4,
-                    })} SOL`
-                  : `${quote.inputHuman.toLocaleString('en-US', {
-                      minimumFractionDigits: 2,
-                      maximumFractionDigits: 2,
-                    })} USDC`}
+                1 {asset.unitLabel} ≈ {formatFiat(quote.effectiveExecutionLocal, currency)}
               </span>
-              <span>1 share ≈ {formatFiat(quote.effectiveExecutionLocal, currency)}</span>
+              {quote.issuerMatch ? (
+                <span className="font-sans text-xs text-primary">
+                  via {quote.issuerMatch.pickedIssuer}
+                </span>
+              ) : null}
             </div>
           ) : null}
         </div>
@@ -759,21 +1024,21 @@ export default function FairPriceCard({
             <AlertDescription className="text-xs">{quoteError}</AlertDescription>
           </Alert>
         ) : quote && verdict ? (
-          <div className="flex flex-col gap-3">
+          <div className="flex flex-col gap-2.5">
             {verdict.status === 'overpriced' ? (
               <Alert variant="destructive" className="border-destructive/35 bg-destructive/[0.08]">
                 <AlertTriangle className="size-4" />
                 <AlertTitle className="text-xs font-semibold">
                   {side === 'sell'
-                    ? `Exit slippage of ${formatPct(verdict.spreadPct)}`
+                    ? `High exit discount of ${formatPct(verdict.spreadPct)}`
                     : `Overpaying by ${formatPct(verdict.spreadPct)}`}
                 </AlertTitle>
                 <AlertDescription className="text-xs leading-relaxed">
-                  This order is too large for current market depth. You would lose{' '}
+                  This order is too large for current pool depth. You would lose{' '}
                   <span className="font-mono font-semibold tabular-nums text-foreground">
                     {formatFiat(verdict.extraCostLocal, currency)}
                   </span>{' '}
-                  in {side === 'sell' ? 'extra exit slippage' : 'extra markup'}.
+                  in extra markup.
                   {side === 'buy' && verdict.recommendedSafeSplitLocal ? (
                     <div className="mt-2.5">
                       <Button
@@ -783,7 +1048,7 @@ export default function FairPriceCard({
                         onClick={() =>
                           onAmountTextChange(String(Math.round(verdict.recommendedSafeSplitLocal!)))
                         }
-                        className="h-7 bg-destructive px-3 text-xs font-semibold text-destructive-foreground hover:bg-destructive/90 dark:bg-destructive dark:hover:bg-destructive/90"
+                        className="h-8 bg-destructive px-3 text-xs font-semibold text-destructive-foreground hover:bg-destructive/90"
                       >
                         Use fair-price size ({formatFiat(verdict.recommendedSafeSplitLocal, currency)})
                         <ArrowRight className="size-3.5" />
@@ -798,10 +1063,10 @@ export default function FairPriceCard({
                         onClick={() =>
                           onSharesTextChange(String(verdict.recommendedSafeSplitShares!))
                         }
-                        className="h-7 bg-destructive px-3 text-xs font-semibold text-destructive-foreground hover:bg-destructive/90 dark:bg-destructive dark:hover:bg-destructive/90"
+                        className="h-8 bg-destructive px-3 text-xs font-semibold text-destructive-foreground hover:bg-destructive/90"
                       >
-                        Use fair-price clip ({formatShares(verdict.recommendedSafeSplitShares)}{' '}
-                        shares)
+                        Use fair-price size ({formatShares(verdict.recommendedSafeSplitShares)}{' '}
+                        {unitWord})
                         <ArrowRight className="size-3.5" />
                       </Button>
                     </div>
@@ -810,21 +1075,16 @@ export default function FairPriceCard({
               </Alert>
             ) : null}
 
-            <div className="flex flex-col gap-2.5 text-xs">
+            <div className="flex flex-col gap-2 text-xs">
               <div className="flex items-center justify-between gap-2">
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <span className="inline-flex cursor-default items-center gap-1.5 text-muted-foreground hover:text-foreground">
-                      <span>Fair Price Check</span>
-                      <Info className="size-3.5" />
-                    </span>
-                  </TooltipTrigger>
-                  <TooltipContent side="left" className="max-w-[260px]">
-                    We compare the live Solana rate against CoinGecko&apos;s global stock price so
-                    you never overpay or sell into a wide spread. US market: {quote.marketHours.label}{' '}
-                    ({quote.marketHours.nextChangeText}).
-                  </TooltipContent>
-                </Tooltip>
+                <button
+                  type="button"
+                  onClick={() => setFairInfoOpen((prev) => !prev)}
+                  className="inline-flex cursor-pointer items-center gap-1.5 text-muted-foreground hover:text-foreground"
+                >
+                  <span>Fair Price Check</span>
+                  <Info className="size-3.5" />
+                </button>
 
                 {shieldBadge ? (
                   <Badge variant={shieldBadge.variant} className={shieldBadge.className}>
@@ -833,10 +1093,17 @@ export default function FairPriceCard({
                 ) : null}
               </div>
 
+              {fairInfoOpen ? (
+                <p className="text-xs leading-relaxed text-muted-foreground">
+                  We compare live Solana rates and competing issuers against CoinGecko reference
+                  prices so you never overpay in a thin market.
+                </p>
+              ) : null}
+
               {verdict.extraCostLocal > 0.01 && verdict.status !== 'overpriced' ? (
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-muted-foreground">
-                    {side === 'sell' ? 'Spread vs. market price' : 'Markup vs. market price'}
+                    {side === 'sell' ? 'Spread vs. reference price' : 'Markup vs. reference price'}
                   </span>
                   <span className="font-mono font-medium tabular-nums text-foreground">
                     {formatFiat(verdict.extraCostLocal, currency)}
@@ -844,9 +1111,9 @@ export default function FairPriceCard({
                 </div>
               ) : null}
 
-              {verdict.savedVsWorstPoolLocal >= 1 ? (
+              {verdict.savedVsWorstPoolLocal >= 0.5 ? (
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-muted-foreground">Saved vs. worst rate</span>
+                  <span className="text-muted-foreground">Saved vs. worst Solana pool</span>
                   <span className="font-mono font-medium tabular-nums text-primary">
                     Saves {formatFiat(verdict.savedVsWorstPoolLocal, currency)}
                   </span>
@@ -865,10 +1132,10 @@ export default function FairPriceCard({
               <CollapsibleTrigger asChild>
                 <button
                   type="button"
-                  className="flex w-full cursor-pointer items-center justify-between rounded-lg px-1 py-1 text-xs text-muted-foreground transition-colors hover:text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                  className="flex w-full cursor-pointer items-center justify-between rounded-lg py-1 text-xs text-muted-foreground transition-colors hover:text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
                 >
                   <span className="font-medium">How we checked this</span>
-                  <span className="inline-flex items-center gap-1.5 font-mono text-[11px]">
+                  <span className="inline-flex items-center gap-1.5 font-mono text-xs">
                     <span>{marketsSummary}</span>
                     <ChevronDown
                       className={cn(
@@ -880,20 +1147,18 @@ export default function FairPriceCard({
                 </button>
               </CollapsibleTrigger>
 
-              <CollapsibleContent className="pt-2">
-                <div className="flex flex-col gap-2 rounded-xl border border-border bg-background/70 p-3 text-xs">
+              <CollapsibleContent className="border-t border-border pt-2.5">
+                <div className="flex flex-col gap-2 text-xs">
                   <div className="flex items-baseline justify-between gap-2">
-                    <span className="text-muted-foreground">Global stock price (CoinGecko)</span>
+                    <span className="text-muted-foreground">Global reference (CoinGecko)</span>
                     <span className="font-mono font-medium tabular-nums text-foreground">
-                      {formatFiat(quote.referenceUsd, 'USD')}
-                      {currency !== 'USD' ? ` (${formatFiat(quote.referenceLocal, currency)})` : ''}
+                      {formatFiat(quote.referenceLocal, currency)}
                     </span>
                   </div>
                   <div className="flex items-baseline justify-between gap-2">
-                    <span className="text-muted-foreground">Best Solana route</span>
+                    <span className="text-muted-foreground">Matched Solana rate</span>
                     <span className="text-right font-mono font-medium tabular-nums text-foreground">
-                      {formatFiat(quote.effectiveExecutionUsd, 'USD')} via{' '}
-                      {quote.jupiterRouteLabels.join(' + ') || 'Jupiter'}
+                      {formatFiat(quote.effectiveExecutionLocal, currency)}
                     </span>
                   </div>
                   <div className="flex items-baseline justify-between gap-2">
@@ -915,12 +1180,6 @@ export default function FairPriceCard({
                       </span>
                     </div>
                   ) : null}
-                  <div className="flex items-baseline justify-between gap-2">
-                    <span className="text-muted-foreground">US market hours</span>
-                    <span className="font-mono font-medium tabular-nums text-foreground">
-                      {quote.marketHours.label} ({quote.marketHours.nextChangeText})
-                    </span>
-                  </div>
                 </div>
               </CollapsibleContent>
             </Collapsible>
@@ -933,22 +1192,34 @@ export default function FairPriceCard({
           </div>
         )}
 
-        {/* Calm inline balance guidance when connected with $0 / insufficient balance */}
-        {walletAddress && balanceCheck.known && !balanceCheck.sufficient && balanceCheck.note ? (
-          <div className="rounded-xl border border-border bg-background/70 px-3 py-2.5 text-xs leading-relaxed text-muted-foreground">
-            {balanceCheck.note}
-          </div>
+        {/* Calm inline balance guidance */}
+        {balanceCheck.known && !balanceCheck.sufficient && balanceCheck.note ? (
+          <p className="text-xs leading-relaxed text-muted-foreground">{balanceCheck.note}</p>
         ) : null}
 
-        {/* Primary Action Row: Real Swap (when funded), Connect Wallet (when guest), or Verify Route ($0 wallet fallback) */}
-        <div className="flex flex-col gap-2 pt-1 sm:flex-row">
-          {!walletAddress ? (
+        {/* Primary Action Button */}
+        <div className="flex flex-col gap-2 pt-1">
+          {accountMode === 'practice' ? (
+            <Button
+              type="button"
+              size="lg"
+              disabled={!canExecutePractice || quoteLoading}
+              onClick={handlePracticeSubmit}
+              className="h-11 w-full rounded-xl text-sm font-bold"
+            >
+              <Sparkles className="size-4" />
+              {side === 'sell'
+                ? `Sell ${asset.name} (Practice)`
+                : `Buy ${asset.name} (Practice)`}
+              <ArrowRight className="size-4" />
+            </Button>
+          ) : !walletAddress ? (
             <Button
               type="button"
               size="lg"
               disabled={walletConnecting}
               onClick={onConnectWallet}
-              className="h-11 w-full rounded-xl text-sm font-bold sm:w-auto sm:flex-1"
+              className="h-11 w-full rounded-xl text-sm font-bold"
             >
               <Wallet className="size-4" />
               {walletConnecting
@@ -963,7 +1234,7 @@ export default function FairPriceCard({
               size="lg"
               onClick={handleExecuteSwap}
               disabled={actionLoading !== null}
-              className="h-11 w-full rounded-xl text-sm font-bold sm:w-auto sm:flex-1"
+              className="h-11 w-full rounded-xl text-sm font-bold"
             >
               {actionLoading === 'swap' ? (
                 <>
@@ -983,232 +1254,277 @@ export default function FairPriceCard({
               size="lg"
               onClick={handleVerifyRoute}
               disabled={actionLoading !== null || !quote || !hasValidInput}
-              className="h-11 w-full rounded-xl text-sm font-bold sm:w-auto sm:flex-1"
+              className="h-11 w-full rounded-xl text-sm font-bold"
             >
               {actionLoading === 'verify' ? (
                 <>
                   <Loader2 className="size-4 animate-spin" />
-                  Verifying route on Solana...
+                  Checking live Solana order...
                 </>
               ) : (
                 <>
-                  Verify route on Solana
+                  Preview live order
                   <ArrowRight className="size-4" />
                 </>
               )}
             </Button>
           )}
 
-          {!walletAddress ? (
+          {/* Secondary Action Row (2 equal columns on mobile and desktop) */}
+          <div className="grid grid-cols-2 gap-2">
             <Button
               type="button"
               variant="outline"
               size="lg"
               onClick={handleVerifyRoute}
               disabled={actionLoading !== null || !quote || !hasValidInput}
-              className="h-11 rounded-xl border-border bg-secondary/70 px-3.5 text-xs font-semibold hover:bg-secondary"
+              className="h-10 rounded-xl border-border bg-secondary/70 px-3 text-xs font-semibold hover:bg-secondary"
             >
               {actionLoading === 'verify' ? (
                 <Loader2 className="size-4 animate-spin" />
               ) : (
                 <ShieldCheck className="size-4" />
               )}
-              Verify route
+              Preview order
             </Button>
-          ) : null}
 
-          <Dialog open={shareOpen} onOpenChange={setShareOpen}>
-            <DialogTrigger asChild>
-              <Button
-                type="button"
-                variant="outline"
-                size="lg"
-                disabled={!quote}
-                className="h-11 rounded-xl border-border bg-secondary/70 px-3.5 text-xs font-semibold hover:bg-secondary"
-              >
-                <QrCode className="size-4" />
-                QR
-              </Button>
-            </DialogTrigger>
+            <Dialog open={shareOpen} onOpenChange={setShareOpen}>
+              <DialogTrigger asChild>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="lg"
+                  disabled={!quote}
+                  className="h-10 rounded-xl border-border bg-secondary/70 px-3 text-xs font-semibold hover:bg-secondary"
+                >
+                  <Gift className="size-4" />
+                  Gift / Share
+                </Button>
+              </DialogTrigger>
 
-            <DialogContent className="overflow-hidden border-border bg-card sm:max-w-md">
-              <DialogHeader className="min-w-0">
-                <DialogTitle className="text-base font-bold tracking-[-0.02em]">
-                  Share {asset.name} on Solana
-                </DialogTitle>
-                <DialogDescription className="text-xs">
-                  Scan with Phantom or Solflare on your phone, or share this instant buy link.
-                </DialogDescription>
-              </DialogHeader>
+              <DialogContent className="overflow-hidden border-border bg-card sm:max-w-md">
+                <DialogHeader className="min-w-0">
+                  <DialogTitle className="text-base font-bold tracking-[-0.02em]">
+                    Gift or share a slice of {asset.name}
+                  </DialogTitle>
+                  <DialogDescription className="text-xs">
+                    Scan with any Solana wallet app on your phone, or send this fair-price buy link
+                    to a friend.
+                  </DialogDescription>
+                </DialogHeader>
 
-              <div className="flex min-w-0 flex-col items-center gap-3 rounded-xl border border-border bg-background p-5">
-                {qrDataUrl ? (
-                  /* eslint-disable-next-line @next/next/no-img-element */
-                  <img
-                    src={qrDataUrl}
-                    alt={`Solana Pay QR code to buy ${asset.name}`}
-                    width={196}
-                    height={196}
-                    className="size-[196px] rounded-xl bg-white p-2.5"
-                  />
-                ) : (
-                  <Skeleton className="size-[196px] rounded-xl" />
-                )}
-                <div className="text-center text-xs text-muted-foreground">
-                  <span className="font-mono font-semibold text-foreground">
-                    {quote ? formatFiat(quote.amountLocal, currency) : ''}
-                  </span>{' '}
-                  into {asset.name} ({asset.symbol}) via Jupiter
+                <div className="flex min-w-0 flex-col items-center gap-3 rounded-xl border border-border bg-background p-5">
+                  {qrDataUrl ? (
+                    /* eslint-disable-next-line @next/next/no-img-element */
+                    <img
+                      src={qrDataUrl}
+                      alt={`QR code to buy ${asset.name}`}
+                      width={196}
+                      height={196}
+                      className="size-[196px] rounded-xl bg-white p-2.5"
+                    />
+                  ) : (
+                    <Skeleton className="size-[196px] rounded-xl" />
+                  )}
+                  <div className="text-center text-xs text-muted-foreground">
+                    <span className="font-mono font-semibold text-foreground">
+                      {quote ? formatFiat(quote.amountLocal, currency) : ''}
+                    </span>{' '}
+                    of {asset.name}
+                    {quote?.issuerMatch ? ` via ${quote.issuerMatch.pickedIssuer}` : ''}
+                  </div>
                 </div>
-              </div>
 
-              <div className="flex min-w-0 flex-col gap-1.5">
-                <span className="text-xs font-medium text-muted-foreground">
-                  Instant buy link (Solana Blink)
-                </span>
-                <div className="flex min-w-0 items-center gap-2 rounded-lg border border-border bg-background px-3 py-2">
-                  <code className="min-w-0 flex-1 truncate font-mono text-[11px] text-foreground">
-                    {blinkUrl}
-                  </code>
+                <div className="flex min-w-0 flex-col gap-1.5">
+                  <span className="text-xs font-medium text-muted-foreground">
+                    Shareable payment link
+                  </span>
+                  <div className="flex min-w-0 items-center gap-2 rounded-lg border border-border bg-background px-3 py-2">
+                    <code className="min-w-0 flex-1 truncate font-mono text-xs text-foreground">
+                      {blinkUrl}
+                    </code>
+                    <Button
+                      type="button"
+                      size="sm"
+                      onClick={() => handleCopy(blinkUrl, 'blink')}
+                      className="h-7 shrink-0 px-2.5 text-xs font-semibold"
+                    >
+                      {copiedKey === 'blink' ? (
+                        <>
+                          <Check className="size-3.5" />
+                          Copied
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="size-3.5" />
+                          Copy
+                        </>
+                      )}
+                    </Button>
+                  </div>
+                </div>
+
+                {copyError ? (
+                  <p className="text-xs text-destructive">{copyError}</p>
+                ) : null}
+
+                <DialogFooter className="sm:items-center sm:justify-between">
                   <Button
                     type="button"
-                    size="xs"
-                    onClick={() => handleCopy(blinkUrl, 'blink')}
-                    className="h-7 shrink-0 px-2.5 font-semibold"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => handleCopy(receiptText, 'receipt')}
+                    className="text-xs font-semibold"
                   >
-                    {copiedKey === 'blink' ? (
+                    {copiedKey === 'receipt' ? (
                       <>
-                        <Check className="size-3.5" />
-                        Copied
+                        <Check className="size-3.5 text-primary" />
+                        Summary copied
                       </>
                     ) : (
                       <>
                         <Copy className="size-3.5" />
-                        Copy
+                        Copy receipt summary
                       </>
                     )}
                   </Button>
-                </div>
-              </div>
 
-              <DialogFooter className="sm:items-center sm:justify-between">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => handleCopy(receiptText, 'receipt')}
-                  className="text-xs font-semibold"
-                >
-                  {copiedKey === 'receipt' ? (
-                    <>
-                      <Check className="size-3.5 text-primary" />
-                      Receipt copied
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="size-3.5" />
-                      Copy summary
-                    </>
-                  )}
-                </Button>
-
-                <Button variant="link" size="sm" asChild className="px-0 text-xs font-semibold">
-                  <a
-                    href={`https://dial.to/?action=${encodeURIComponent(solanaPayUri)}`}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    Open in dial.to
-                    <ExternalLink className="size-3.5" />
-                  </a>
-                </Button>
-              </DialogFooter>
-            </DialogContent>
-          </Dialog>
+                  <Button variant="link" size="sm" asChild className="px-0 text-xs font-semibold">
+                    <a
+                      href={`https://dial.to/?action=${encodeURIComponent(solanaPayUri)}`}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      Open share link
+                      <ExternalLink className="size-3.5" />
+                    </a>
+                  </Button>
+                </DialogFooter>
+              </DialogContent>
+            </Dialog>
+          </div>
         </div>
 
-        {/* Inline Error or Confirmed Swap / Mainnet Route Verification Receipt */}
+        {/* Practice Order Filled Confirmation (Delight moment, flattened with Separator) */}
+        {activePracticeFeedback?.error ? (
+          <Alert variant="destructive" className="border-destructive/30 bg-destructive/[0.07]">
+            <AlertTriangle className="size-4" />
+            <AlertDescription className="text-xs">{activePracticeFeedback.error}</AlertDescription>
+          </Alert>
+        ) : activePracticeFeedback?.trade ? (
+          <>
+            <Separator />
+            <div className="flex flex-col gap-2.5 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 font-semibold text-primary">
+                  <CheckCircle2 className="size-4" />
+                  Practice order filled at live price
+                </span>
+                <button
+                  type="button"
+                  onClick={onOpenPortfolio}
+                  className="cursor-pointer font-semibold text-foreground underline underline-offset-4 hover:text-primary"
+                >
+                  View in My Money
+                </button>
+              </div>
+              <p className="text-muted-foreground">
+                {activePracticeFeedback.trade.side === 'buy'
+                  ? `Bought ${formatShares(activePracticeFeedback.trade.units)} ${unitWord} of ${
+                      activePracticeFeedback.trade.name
+                    } for ${formatFiat(activePracticeFeedback.trade.totalUsd * fxRate, currency)}.`
+                  : `Sold ${formatShares(activePracticeFeedback.trade.units)} ${unitWord} of ${
+                      activePracticeFeedback.trade.name
+                    } for ${formatFiat(activePracticeFeedback.trade.totalUsd * fxRate, currency)}.`}
+                {activePracticeFeedback.trade.savedUsd >= 0.05
+                  ? ` Saved ${formatFiat(
+                      activePracticeFeedback.trade.savedUsd * fxRate,
+                      currency
+                    )} vs worst pool.`
+                  : ''}
+              </p>
+            </div>
+          </>
+        ) : null}
+
+        {/* Live Solana Preview / Confirmed Swap Receipt (Plain English first, technical details tucked) */}
         {activeRoute?.error ? (
           <Alert variant="destructive" className="border-destructive/30 bg-destructive/[0.07]">
             <AlertTriangle className="size-4" />
             <AlertDescription className="text-xs">{activeRoute.error}</AlertDescription>
           </Alert>
-        ) : null}
-
-        {activeRoute?.data ? (
-          <div className="flex flex-col gap-3 rounded-xl border border-primary/25 bg-background/80 p-3.5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <Badge
-                variant="secondary"
-                className="border border-primary/30 bg-primary/10 text-[11px] font-semibold text-primary"
-              >
-                {activeRoute.txSignature ? (
-                  <>
-                    <CheckCircle2 className="size-3" />
-                    Swap submitted on Solana
-                  </>
-                ) : (
-                  <>
-                    <ShieldCheck className="size-3" />
-                    {activeRoute.data.txBuilt
-                      ? 'Mainnet route verified'
-                      : 'Live Solana quote verified'}
-                  </>
-                )}
-              </Badge>
-              {activeRoute.explorerUrl ? (
-                <a
-                  href={activeRoute.explorerUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1 font-mono text-[11px] font-semibold text-primary hover:underline"
-                >
-                  View on Solscan
-                  <ExternalLink className="size-3" />
-                </a>
-              ) : activeRoute.data.simulationSlot ? (
-                <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
-                  Slot #{activeRoute.data.simulationSlot.toLocaleString('en-US')}
-                </span>
-              ) : null}
-            </div>
-
-            <div className="grid grid-cols-2 gap-3 text-xs">
-              <div className="flex flex-col gap-0.5">
-                <span className="text-[11px] text-muted-foreground">You receive</span>
-                <span className="font-mono font-semibold tabular-nums text-foreground">
-                  {activeRoute.data.side === 'sell'
-                    ? activeRoute.data.payWith === 'SOL'
-                      ? `${activeRoute.data.receiveAssetAmount.toFixed(4)} SOL`
-                      : `${activeRoute.data.receiveAssetAmount.toFixed(2)} USDC`
-                    : `${formatShares(activeRoute.data.sharesOut)} shares of ${activeRoute.data.name}`}
-                </span>
-              </div>
-              <div className="flex flex-col gap-0.5">
-                <span className="text-[11px] text-muted-foreground">Network fee</span>
-                <span className="font-mono font-semibold tabular-nums text-foreground">
-                  {typeof activeRoute.data.networkFeeLocal === 'number'
-                    ? formatFiat(activeRoute.data.networkFeeLocal, currency)
-                    : '~0.00001 SOL'}
-                </span>
-              </div>
-            </div>
-
+        ) : activeRoute?.data ? (
+          <>
             <Separator />
-
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px] text-muted-foreground">
-              <span>
-                Route:{' '}
-                <span className="text-foreground">
-                  {activeRoute.data.routeLabels.join(' -> ') || 'Jupiter'}
+            <div className="flex flex-col gap-2.5 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 font-semibold text-primary">
+                  {activeRoute.txSignature ? (
+                    <>
+                      <CheckCircle2 className="size-4" />
+                      Order confirmed on Solana
+                    </>
+                  ) : (
+                    <>
+                      <ShieldCheck className="size-4" />
+                      Live Solana order verified
+                    </>
+                  )}
                 </span>
-              </span>
-              {activeRoute.data.txBytes ? <span>{activeRoute.data.txBytes}B v0 tx</span> : null}
-              {activeRoute.data.computeUnitLimit ? (
-                <span>{activeRoute.data.computeUnitLimit.toLocaleString('en-US')} CU</span>
+
+                {activeRoute.explorerUrl ? (
+                  <a
+                    href={activeRoute.explorerUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 font-semibold text-primary hover:underline"
+                  >
+                    View receipt
+                    <ExternalLink className="size-3.5" />
+                  </a>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setTechDetailsOpen((prev) => !prev)}
+                    className="cursor-pointer text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+                  >
+                    {techDetailsOpen ? 'Hide details' : 'Technical details'}
+                  </button>
+                )}
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="flex flex-col gap-0.5">
+                  <span className="text-muted-foreground">You receive</span>
+                  <span className="font-mono font-semibold tabular-nums text-foreground">
+                    {activeRoute.data.side === 'sell'
+                      ? formatFiat(activeRoute.data.receiveLocal, currency)
+                      : `${formatShares(activeRoute.data.sharesOut)} ${unitWord}`}
+                  </span>
+                </div>
+                <div className="flex flex-col gap-0.5">
+                  <span className="text-muted-foreground">Network fee</span>
+                  <span className="font-mono font-semibold tabular-nums text-foreground">
+                    {typeof activeRoute.data.networkFeeLocal === 'number'
+                      ? formatFiat(activeRoute.data.networkFeeLocal, currency)
+                      : '< $0.01'}
+                  </span>
+                </div>
+              </div>
+
+              {techDetailsOpen ? (
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border pt-2 font-mono text-xs text-muted-foreground">
+                  <span>
+                    Route: {activeRoute.data.routeLabels.join(' -> ') || 'Jupiter'}
+                  </span>
+                  {activeRoute.data.simulationSlot ? (
+                    <span>Block {activeRoute.data.simulationSlot.toLocaleString('en-US')}</span>
+                  ) : null}
+                  {activeRoute.data.txBytes ? <span>{activeRoute.data.txBytes} bytes</span> : null}
+                </div>
               ) : null}
             </div>
-          </div>
+          </>
         ) : null}
       </CardContent>
     </Card>

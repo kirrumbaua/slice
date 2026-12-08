@@ -35,12 +35,37 @@ export interface JupiterSwapRaw {
   simulationError?: unknown;
 }
 
+export interface CustomPayTokenSpec {
+  mint: string;
+  decimals: number;
+  priceUsd: number;
+  symbol: string;
+}
+
 export function getPayMintAndRawAmount(
   amountUsd: number,
-  payWith: 'USDC' | 'SOL',
-  solUsd: number
+  payWith: string,
+  solUsd: number,
+  customPayToken?: CustomPayTokenSpec | null
 ): { inputMint: string; amountRaw: string; inputHuman: number; inputDecimals: number } {
   const safeUsd = Math.max(0.5, Number.isFinite(amountUsd) ? amountUsd : 10);
+
+  if (
+    customPayToken &&
+    customPayToken.mint &&
+    customPayToken.priceUsd > 0 &&
+    Number.isFinite(customPayToken.decimals)
+  ) {
+    const scale = Math.pow(10, customPayToken.decimals);
+    const humanAmt = safeUsd / customPayToken.priceUsd;
+    const raw = Math.max(1, Math.round(humanAmt * scale));
+    return {
+      inputMint: customPayToken.mint,
+      amountRaw: String(raw),
+      inputHuman: raw / scale,
+      inputDecimals: customPayToken.decimals,
+    };
+  }
 
   if (payWith === 'SOL') {
     const safeSolUsd = Number.isFinite(solUsd) && solUsd > 0 ? solUsd : 100;
@@ -76,7 +101,7 @@ export function getSellRawAmount(
   };
 }
 
-export function getSettlementMint(receiveIn: 'USDC' | 'SOL'): {
+export function getSettlementMint(receiveIn: string): {
   outputMint: string;
   outputDecimals: number;
 } {

@@ -1,9 +1,17 @@
 import { PublicKey } from '@solana/web3.js';
 import { NextRequest, NextResponse } from 'next/server';
-import { CurrencyCode, getAssetBySymbol, isCurrencyCode } from '@/lib/assets';
+import {
+  CurrencyCode,
+  getAssetByMint,
+  getAssetBySymbol,
+  isCurrencyCode,
+  SOL_MINT,
+  USDC_MINT,
+} from '@/lib/assets';
 import { getAssetsSnapshot } from '@/lib/coingecko';
 import {
   buildJupiterSwap,
+  CustomPayTokenSpec,
   extractRouteLabels,
   FALLBACK_SIM_WALLET,
   getJupiterQuote,
@@ -16,10 +24,16 @@ import { TradeSide } from '@/lib/math/fairPrice';
 interface SwapBuildBody {
   side?: string;
   symbol?: string;
+  name?: string;
+  outputMint?: string;
+  outputDecimals?: number;
   amountLocal?: number;
   shares?: number;
   currency?: string;
   payWith?: string;
+  payMint?: string;
+  payDecimals?: number;
+  payPriceUsd?: number;
   userPublicKey?: string;
   slippageBps?: number;
 }
@@ -28,15 +42,31 @@ export async function POST(req: NextRequest) {
   try {
     const body = (await req.json().catch(() => ({}))) as SwapBuildBody;
     const side: TradeSide = (body.side || 'buy').trim().toLowerCase() === 'sell' ? 'sell' : 'buy';
-    const asset = getAssetBySymbol((body.symbol || 'NVDAx').trim());
-    if (!asset) {
-      return NextResponse.json({ error: 'Unsupported asset symbol.' }, { status: 400 });
+
+    const curated =
+      (body.symbol ? getAssetBySymbol(body.symbol.trim()) : undefined) ||
+      (body.outputMint ? getAssetByMint(body.outputMint.trim()) : undefined);
+
+    let targetMint = (body.outputMint || curated?.mint || '').trim();
+    if (!targetMint) {
+      return NextResponse.json({ error: 'Choose an asset before previewing an order.' }, { status: 400 });
     }
+    try {
+      targetMint = new PublicKey(targetMint).toBase58();
+    } catch {
+      return NextResponse.json({ error: 'Invalid asset token address.' }, { status: 400 });
+    }
+
+    const targetDecimals =
+      typeof body.outputDecimals === 'number' && Number.isFinite(body.outputDecimals)
+        ? body.outputDecimals
+        : curated?.decimals ?? 8;
+    const targetSymbol = (body.symbol || curated?.symbol || 'TOKEN').trim();
+    const targetName = (body.name || curated?.name || targetSymbol).trim();
 
     const currencyRaw = (body.currency || 'USD').trim().toUpperCase();
     const currency: CurrencyCode = isCurrencyCode(currencyRaw) ? currencyRaw : 'USD';
-    const payWith: 'USDC' | 'SOL' =
-      (body.payWith || 'USDC').trim().toUpperCase() === 'SOL' ? 'SOL' : 'USDC';
+    let payWith = (body.payWith || 'USDC').trim().toUpperCase();
     const amountLocal = Number(body.amountLocal || 0);
     const shares = Number(body.shares || 0);
     const slippageBps = Math.min(500, Math.max(25, Math.round(Number(body.slippageBps || 100))));
@@ -64,7 +94,31 @@ export async function POST(req: NextRequest) {
 
     const snapshot = await getAssetsSnapshot();
     const fxRate = snapshot.fxRates[currency] || 1;
-    const solUsd = snapshot.solUsd > 0 ? snapshot.solUsd : 100;
+    const solUsd = snapshot.solUsd > 0 ? snapshot.solUsd : 60;
+
+    let customPayToken: CustomPayTokenSpec | null = null;
+    if (
+      side === 'buy' &&
+      body.payMint &&
+      body.payMint !== USDC_MINT &&
+      body.payMint !== SOL_MINT &&
+      body.payMint !== targetMint &&
+      typeof body.payDecimals === 'number' &&
+      typeof body.payPriceUsd === 'number' &&
+      body.payPriceUsd > 0
+    ) {
+      customPayToken = {
+        mint: body.payMint.trim(),
+        decimals: body.payDecimals,
+        priceUsd: body.payPriceUsd,
+        symbol: payWith,
+      };
+    }
+
+    if (targetMint === SOL_MINT && payWith === 'SOL') {
+      payWith = 'USDC';
+      customPayToken = null;
+    }
 
     let inputMint: string;
     let outputMint: string;
@@ -73,17 +127,17 @@ export async function POST(req: NextRequest) {
     let sharesIn = 0;
 
     if (side === 'sell') {
-      const sellAmt = getSellRawAmount(shares, asset.decimals);
+      const sellAmt = getSellRawAmount(shares, targetDecimals);
       const settle = getSettlementMint(payWith);
-      inputMint = asset.mint;
+      inputMint = targetMint;
       outputMint = settle.outputMint;
       amountRaw = sellAmt.amountRaw;
       sharesIn = sellAmt.sharesClean;
     } else {
       amountUsd = amountLocal / fxRate;
-      const buyAmt = getPayMintAndRawAmount(amountUsd, payWith, solUsd);
+      const buyAmt = getPayMintAndRawAmount(amountUsd, payWith, solUsd, customPayToken);
       inputMint = buyAmt.inputMint;
-      outputMint = asset.mint;
+      outputMint = targetMint;
       amountRaw = buyAmt.amountRaw;
     }
 
@@ -107,7 +161,7 @@ export async function POST(req: NextRequest) {
       effectiveExecutionUsd = sharesIn > 0 ? receiveUsd / sharesIn : 0;
       sharesOut = sharesIn;
     } else {
-      sharesOut = Number(quote.outAmount || 0) / Math.pow(10, asset.decimals);
+      sharesOut = Number(quote.outAmount || 0) / Math.pow(10, targetDecimals);
       effectiveExecutionUsd = sharesOut > 0 ? amountUsd / sharesOut : 0;
       receiveAssetAmount = sharesOut;
       receiveUsd = amountUsd;
@@ -124,8 +178,8 @@ export async function POST(req: NextRequest) {
           txBuilt: false,
           simulatedFor: userPublicKey,
           hasConnectedWallet,
-          symbol: asset.symbol,
-          name: asset.name,
+          symbol: targetSymbol,
+          name: targetName,
           currency,
           payWith,
           sharesIn,
@@ -139,7 +193,7 @@ export async function POST(req: NextRequest) {
           note:
             swapErr instanceof Error
               ? swapErr.message
-              : 'Route verified, but transaction assembly is temporarily busy.',
+              : 'Live price confirmed, but order assembly is temporarily busy.',
         },
         { headers: { 'Cache-Control': 'no-store' } }
       );
@@ -160,8 +214,8 @@ export async function POST(req: NextRequest) {
         txBuilt: Boolean(rawTx),
         simulatedFor: userPublicKey,
         hasConnectedWallet,
-        symbol: asset.symbol,
-        name: asset.name,
+        symbol: targetSymbol,
+        name: targetName,
         currency,
         payWith,
         sharesIn,
@@ -192,7 +246,7 @@ export async function POST(req: NextRequest) {
         error:
           err instanceof Error
             ? err.message
-            : 'Unable to prepare Solana route right now. Try a smaller amount or retry.',
+            : 'Unable to prepare your order right now. Try a smaller amount or retry.',
       },
       { status: 502, headers: { 'Cache-Control': 'no-store' } }
     );

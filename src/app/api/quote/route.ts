@@ -1,7 +1,21 @@
+import { PublicKey } from '@solana/web3.js';
 import { NextRequest, NextResponse } from 'next/server';
-import { CurrencyCode, getAssetBySymbol, isCurrencyCode } from '@/lib/assets';
-import { getAssetPools, getAssetsSnapshot } from '@/lib/coingecko';
 import {
+  CurrencyCode,
+  getAssetByMint,
+  getAssetBySymbol,
+  isCurrencyCode,
+  SOL_MINT,
+  USDC_MINT,
+} from '@/lib/assets';
+import {
+  getAssetPools,
+  getAssetsSnapshot,
+  getRwaSolanaIssuers,
+  getTokenLiveMeta,
+} from '@/lib/coingecko';
+import {
+  CustomPayTokenSpec,
   extractRouteLabels,
   getJupiterQuote,
   getPayMintAndRawAmount,
@@ -9,28 +23,48 @@ import {
   getSettlementMint,
 } from '@/lib/jupiter';
 import { computePoolImpactPct, evaluateFairPrice, TradeSide } from '@/lib/math/fairPrice';
+import { selectBestIssuer } from '@/lib/math/issuerRouter';
 
 export async function GET(req: NextRequest) {
   try {
     const { searchParams } = new URL(req.url);
     const sideRaw = (searchParams.get('side') || 'buy').trim().toLowerCase();
     const side: TradeSide = sideRaw === 'sell' ? 'sell' : 'buy';
-    const symbolParam = (searchParams.get('symbol') || 'NVDAx').trim();
+    const symbolParam = (searchParams.get('symbol') || '').trim();
+    const mintParam = (searchParams.get('mint') || '').trim();
+    const nameParam = (searchParams.get('name') || '').trim();
+    const decimalsParam = Number(searchParams.get('decimals') || '');
     const currencyRaw = (searchParams.get('currency') || 'USD').trim().toUpperCase();
-    const payWithRaw = (searchParams.get('payWith') || 'USDC').trim().toUpperCase();
+    const payWithRaw = (searchParams.get('payWith') || 'USDC').trim();
+    const payMintParam = (searchParams.get('payMint') || '').trim();
+    const payDecimalsParam = Number(searchParams.get('payDecimals') || '');
+    const payPriceUsdParam = Number(searchParams.get('payPriceUsd') || '');
     const amountLocalRaw = Number(searchParams.get('amountLocal') || '0');
     const sharesRaw = Number(searchParams.get('shares') || '0');
 
-    const asset = getAssetBySymbol(symbolParam);
-    if (!asset) {
+    const curatedAsset =
+      (symbolParam ? getAssetBySymbol(symbolParam) : undefined) ||
+      (mintParam ? getAssetByMint(mintParam) : undefined);
+
+    if (!curatedAsset && !mintParam) {
       return NextResponse.json(
-        { error: 'Unsupported asset symbol. Choose one of the 8 supported Slice assets.' },
+        { error: 'Choose an asset or provide a valid Solana token address.' },
         { status: 400 }
       );
     }
 
+    if (!curatedAsset && mintParam) {
+      try {
+        new PublicKey(mintParam);
+      } catch {
+        return NextResponse.json(
+          { error: 'Please provide a valid Solana token address.' },
+          { status: 400 }
+        );
+      }
+    }
+
     const currency: CurrencyCode = isCurrencyCode(currencyRaw) ? currencyRaw : 'USD';
-    const payWith: 'USDC' | 'SOL' = payWithRaw === 'SOL' ? 'SOL' : 'USDC';
 
     if (side === 'buy' && (!Number.isFinite(amountLocalRaw) || amountLocalRaw <= 0)) {
       return NextResponse.json(
@@ -41,16 +75,155 @@ export async function GET(req: NextRequest) {
 
     if (side === 'sell' && (!Number.isFinite(sharesRaw) || sharesRaw <= 0)) {
       return NextResponse.json(
-        { error: 'Please enter a positive share amount to sell.' },
+        { error: 'Please enter a positive amount to sell.' },
         { status: 400 }
       );
     }
 
     const snapshot = await getAssetsSnapshot();
-    const liveAsset = snapshot.assets.find((a) => a.symbol === asset.symbol);
     const fxRate = snapshot.fxRates[currency] || 1;
-    const solUsd = snapshot.solUsd > 0 ? snapshot.solUsd : 100;
-    const referenceUsd = liveAsset?.priceUsd || 0;
+    const solUsd = snapshot.solUsd > 0 ? snapshot.solUsd : 0;
+
+    let targetMint = curatedAsset?.mint || mintParam;
+    let targetSymbol = curatedAsset?.symbol || symbolParam || 'TOKEN';
+    let targetName = curatedAsset?.name || nameParam || targetSymbol;
+    let targetDecimals =
+      curatedAsset?.decimals ??
+      (Number.isFinite(decimalsParam) && decimalsParam > 0 ? decimalsParam : 6);
+    const liveCurated = curatedAsset
+      ? snapshot.assets.find((a) => a.symbol === curatedAsset.symbol)
+      : undefined;
+    let referenceUsd = liveCurated?.priceUsd || 0;
+    const rwaId = curatedAsset?.rwaId;
+
+    // Fetch live metadata for arbitrary searched Solana tokens
+    if (!curatedAsset && targetMint) {
+      const meta = await getTokenLiveMeta(targetMint);
+      if (meta) {
+        if (!symbolParam) targetSymbol = meta.symbol;
+        if (!nameParam) targetName = meta.name;
+        if (!Number.isFinite(decimalsParam) || decimalsParam <= 0) {
+          targetDecimals = meta.decimals;
+        }
+        if (meta.priceUsd > 0) referenceUsd = meta.priceUsd;
+      }
+    }
+
+    // Multi-Issuer Best-Price Match for RWAs via CoinGecko /rwas/{id}
+    const approxOrderUsd =
+      side === 'sell'
+        ? referenceUsd > 0
+          ? sharesRaw * referenceUsd
+          : 50
+        : amountLocalRaw / fxRate;
+
+    let issuerMatch: {
+      rwaId: string;
+      pickedIssuer: string;
+      pickedSymbol: string;
+      pickedMint: string;
+      eligibleCount: number;
+      skippedCount: number;
+      savedPerUnitVsNextLocal: number;
+      savedPerUnitVsWorstLocal: number;
+      savedOnOrderVsWorstLocal: number;
+      comparisonNote: string | null;
+      issuers: Array<{
+        symbol: string;
+        name: string;
+        issuer: string;
+        mint: string;
+        priceLocal: number;
+        effectivePriceLocal: number;
+        reserveUsd: number;
+        eligible: boolean;
+        skippedReason: string | null;
+        isBest: boolean;
+      }>;
+    } | null = null;
+
+    if (rwaId) {
+      try {
+        const rwaSnapshot = await getRwaSolanaIssuers(rwaId);
+        const rwaRefUsd = rwaSnapshot.referenceUsd > 0 ? rwaSnapshot.referenceUsd : referenceUsd;
+        const selection = selectBestIssuer({
+          side,
+          orderUsd: approxOrderUsd,
+          referenceUsd: rwaRefUsd,
+          candidates: rwaSnapshot.candidates,
+        });
+
+        if (rwaRefUsd > 0) {
+          referenceUsd = rwaRefUsd;
+        }
+
+        if (selection.best) {
+          // Route buy quotes automatically through the cheapest safe Solana issuer
+          if (side === 'buy') {
+            targetMint = selection.best.mint;
+            targetDecimals = selection.best.decimals;
+          }
+          issuerMatch = {
+            rwaId,
+            pickedIssuer: selection.best.issuer,
+            pickedSymbol: selection.best.symbol,
+            pickedMint: selection.best.mint,
+            eligibleCount: selection.eligibleCount,
+            skippedCount: selection.skippedCount,
+            savedPerUnitVsNextLocal: Number((selection.savedPerUnitVsNextUsd * fxRate).toFixed(2)),
+            savedPerUnitVsWorstLocal: Number(
+              (selection.savedPerUnitVsWorstUsd * fxRate).toFixed(2)
+            ),
+            savedOnOrderVsWorstLocal: Number(
+              (selection.savedOnOrderVsWorstUsd * fxRate).toFixed(2)
+            ),
+            comparisonNote: selection.comparisonNote,
+            issuers: selection.issuers.map((item) => ({
+              symbol: item.symbol,
+              name: item.name,
+              issuer: item.issuer,
+              mint: item.mint,
+              priceLocal: item.priceUsd * fxRate,
+              effectivePriceLocal: item.effectivePriceUsd * fxRate,
+              reserveUsd: item.reserveUsd,
+              eligible: item.eligible,
+              skippedReason: item.skippedReason,
+              isBest: item.mint === selection.best?.mint,
+            })),
+          };
+        }
+      } catch {
+        // Fall back cleanly to default mint if /rwas/{id} is temporarily busy
+      }
+    }
+
+    // Resolve payment token (USDC, SOL, or any liquid token held in user's wallet)
+    let effectivePayWith = payWithRaw.toUpperCase() || 'USDC';
+    let customPayToken: CustomPayTokenSpec | null = null;
+
+    if (
+      side === 'buy' &&
+      payMintParam &&
+      payMintParam !== USDC_MINT &&
+      payMintParam !== SOL_MINT &&
+      payMintParam !== targetMint &&
+      Number.isFinite(payDecimalsParam) &&
+      Number.isFinite(payPriceUsdParam) &&
+      payPriceUsdParam > 0
+    ) {
+      customPayToken = {
+        mint: payMintParam,
+        decimals: payDecimalsParam,
+        priceUsd: payPriceUsdParam,
+        symbol: effectivePayWith,
+      };
+    }
+
+    // Prevent swapping SOL into SOL
+    if (targetMint === SOL_MINT && effectivePayWith === 'SOL') {
+      effectivePayWith = 'USDC';
+      customPayToken = null;
+    }
 
     let inputMint: string;
     let outputMint: string;
@@ -61,9 +234,9 @@ export async function GET(req: NextRequest) {
     let sharesIn = 0;
 
     if (side === 'sell') {
-      const sellAmt = getSellRawAmount(sharesRaw, asset.decimals);
-      const settle = getSettlementMint(payWith);
-      inputMint = asset.mint;
+      const sellAmt = getSellRawAmount(sharesRaw, targetDecimals);
+      const settle = getSettlementMint(effectivePayWith);
+      inputMint = targetMint;
       outputMint = settle.outputMint;
       amountRaw = sellAmt.amountRaw;
       sharesIn = sellAmt.sharesClean;
@@ -73,15 +246,20 @@ export async function GET(req: NextRequest) {
     } else {
       amountLocal = amountLocalRaw;
       amountUsd = amountLocalRaw / fxRate;
-      const buyAmt = getPayMintAndRawAmount(amountUsd, payWith, solUsd);
+      const buyAmt = getPayMintAndRawAmount(
+        amountUsd,
+        effectivePayWith,
+        solUsd > 0 ? solUsd : 100,
+        customPayToken
+      );
       inputMint = buyAmt.inputMint;
-      outputMint = asset.mint;
+      outputMint = targetMint;
       amountRaw = buyAmt.amountRaw;
       inputHuman = buyAmt.inputHuman;
     }
 
     const [poolsResult, jupResult] = await Promise.all([
-      getAssetPools(asset.symbol, asset.mint, referenceUsd).catch(() => ({
+      getAssetPools(targetSymbol, targetMint, referenceUsd).catch(() => ({
         pools: [],
         bestPool: null,
         worstPool: null,
@@ -108,12 +286,15 @@ export async function GET(req: NextRequest) {
     let quoteSource: 'jupiter_live' | 'pool_model' = 'pool_model';
 
     if (side === 'sell') {
-      const settle = getSettlementMint(payWith);
+      const settle = getSettlementMint(effectivePayWith);
       if (jupResult && jupResult.quote.outAmount) {
         const outRaw = Number(jupResult.quote.outAmount);
         if (Number.isFinite(outRaw) && outRaw > 0) {
           receiveAssetAmount = outRaw / Math.pow(10, settle.outputDecimals);
-          receiveUsd = payWith === 'SOL' ? receiveAssetAmount * solUsd : receiveAssetAmount;
+          receiveUsd =
+            effectivePayWith === 'SOL' && solUsd > 0
+              ? receiveAssetAmount * solUsd
+              : receiveAssetAmount;
           effectiveExecutionUsd = sharesIn > 0 ? receiveUsd / sharesIn : referenceUsd;
           jupiterPriceImpactPct = Number(jupResult.quote.priceImpactPct || 0) * 100;
           jupiterRouteLabels = extractRouteLabels(jupResult.quote);
@@ -127,7 +308,8 @@ export async function GET(req: NextRequest) {
         const modeledImpactPct = computePoolImpactPct(notionalUsd, bestPoolTvlUsd);
         effectiveExecutionUsd = basePrice * Math.max(0.05, 1 - modeledImpactPct / 100);
         receiveUsd = sharesIn * effectiveExecutionUsd;
-        receiveAssetAmount = payWith === 'SOL' ? receiveUsd / solUsd : receiveUsd;
+        receiveAssetAmount =
+          effectivePayWith === 'SOL' && solUsd > 0 ? receiveUsd / solUsd : receiveUsd;
         jupiterPriceImpactPct = modeledImpactPct;
         jupiterRouteLabels = bestPool ? [bestPool.dex] : ['Solana DEX'];
         quoteSource = 'pool_model';
@@ -142,7 +324,7 @@ export async function GET(req: NextRequest) {
       if (jupResult && jupResult.quote.outAmount) {
         const outRaw = Number(jupResult.quote.outAmount);
         if (Number.isFinite(outRaw) && outRaw > 0) {
-          sharesOut = outRaw / Math.pow(10, asset.decimals);
+          sharesOut = outRaw / Math.pow(10, targetDecimals);
           effectiveExecutionUsd = amountUsd / sharesOut;
           jupiterPriceImpactPct = Number(jupResult.quote.priceImpactPct || 0) * 100;
           jupiterRouteLabels = extractRouteLabels(jupResult.quote);
@@ -163,6 +345,8 @@ export async function GET(req: NextRequest) {
       receiveUsd = amountUsd;
     }
 
+    const isEquityHoursRelevant =
+      Boolean(curatedAsset && (curatedAsset.explorerGroup === 'stocks' || curatedAsset.category === 'Index ETF'));
     const effectiveReferenceUsd = referenceUsd > 0 ? referenceUsd : effectiveExecutionUsd;
     const verdict = evaluateFairPrice({
       side,
@@ -172,7 +356,7 @@ export async function GET(req: NextRequest) {
       bestPoolTvlUsd,
       worstPoolPriceUsd: worstPool?.priceUsd,
       worstPoolTvlUsd: worstPool?.reserveUsd,
-      isRegularHours: snapshot.marketHours.isRegularHours,
+      isRegularHours: isEquityHoursRelevant ? snapshot.marketHours.isRegularHours : true,
       bankWireFeeUsd: 25,
     });
 
@@ -185,18 +369,20 @@ export async function GET(req: NextRequest) {
         ? Number((verdict.recommendedSafeSplitUsd / effectiveReferenceUsd).toFixed(4))
         : null;
 
-    const estimatedNetworkFeeUsd = 0.00001 * solUsd;
+    const estimatedNetworkFeeUsd = 0.00001 * (solUsd > 0 ? solUsd : 60);
     const estimatedNetworkFeeLocal = estimatedNetworkFeeUsd * fxRate;
 
     return NextResponse.json(
       {
         side,
-        symbol: asset.symbol,
-        name: asset.name,
-        mint: asset.mint,
+        symbol: targetSymbol,
+        name: targetName,
+        mint: targetMint,
+        decimals: targetDecimals,
         currency,
         fxRate,
-        payWith,
+        payWith: effectivePayWith,
+        payMint: inputMint,
         inputHuman,
         amountLocal,
         amountUsd: Number(amountUsd.toFixed(2)),
@@ -215,6 +401,8 @@ export async function GET(req: NextRequest) {
         estimatedNetworkFeeUsd,
         estimatedNetworkFeeLocal,
         marketHours: snapshot.marketHours,
+        isEquityHoursRelevant,
+        issuerMatch,
         verdict: {
           ...verdict,
           extraCostLocal: verdict.extraCostUsd * fxRate,
@@ -245,7 +433,7 @@ export async function GET(req: NextRequest) {
         error:
           err instanceof Error
             ? err.message
-            : 'Unable to compute Fair Price Shield quote right now.',
+            : 'Unable to check fair price right now.',
       },
       { status: 502 }
     );

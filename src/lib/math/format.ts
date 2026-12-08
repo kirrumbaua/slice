@@ -29,7 +29,13 @@ export function formatFiat(
       minDigits = 0;
       maxDigits = 0;
     }
-  } else if (abs > 0 && abs < 0.01) {
+  } else if (abs > 0 && abs < 0.001) {
+    minDigits = 6;
+    maxDigits = 6;
+  } else if (abs >= 0.001 && abs < 0.01) {
+    minDigits = 4;
+    maxDigits = 4;
+  } else if (abs >= 0.01 && abs < 1 && Math.abs(abs * 100 - Math.round(abs * 100)) > 1e-4) {
     minDigits = 2;
     maxDigits = 4;
   } else if (abs >= 1000 && Math.abs(abs - Math.round(abs)) < 1e-6) {

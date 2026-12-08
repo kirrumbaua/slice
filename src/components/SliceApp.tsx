@@ -1,20 +1,29 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Wallet } from 'lucide-react';
-import { CURRENCIES, CurrencyCode } from '@/lib/assets';
-import { AssetsSnapshot } from '@/lib/coingecko';
+import { CURRENCIES, CurrencyCode, ExplorerGroupId, SOL_MINT } from '@/lib/assets';
+import { AssetsSnapshot, LiveAssetQuote, SearchTokenItem } from '@/lib/coingecko';
 import { DcaWindowDays } from '@/lib/math/dca';
 import { TradeSide } from '@/lib/math/fairPrice';
+import {
+  createInitialPracticeAccount,
+  executePracticeBuy,
+  executePracticeSell,
+  PRACTICE_STORAGE_KEY,
+  PracticeAccount,
+  PracticeTradeRecord,
+} from '@/lib/math/practice';
 import { detectSolanaProvider } from '@/lib/wallet';
 import { Alert, AlertAction, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
+import AssetHeader, { SafetyApiResponse } from './AssetHeader';
 import AssetStrip from './AssetStrip';
 import FairPriceCard, { QuoteApiResponse } from './FairPriceCard';
 import PortfolioView from './PortfolioView';
 import TimeMachineCard from './TimeMachineCard';
-import TopBar, { SliceViewTab, WalletBalances } from './TopBar';
+import TopBar, { AccountMode, SliceViewTab, WalletBalances } from './TopBar';
 
 interface SliceAppProps {
   initialSnapshot: AssetsSnapshot;
@@ -23,12 +32,19 @@ interface SliceAppProps {
 export default function SliceApp({ initialSnapshot }: SliceAppProps) {
   const [snapshot, setSnapshot] = useState<AssetsSnapshot>(initialSnapshot);
   const [activeView, setActiveView] = useState<SliceViewTab>('trade');
+  const [accountMode, setAccountMode] = useState<AccountMode>('practice');
+  const [activeGroup, setActiveGroup] = useState<ExplorerGroupId>('stocks');
   const [selectedSymbol, setSelectedSymbol] = useState<string>('NVDAx');
+  const [customAsset, setCustomAsset] = useState<LiveAssetQuote | null>(null);
   const [tradeSide, setTradeSide] = useState<TradeSide>('buy');
   const [currency, setCurrency] = useState<CurrencyCode>('USD');
   const [amountText, setAmountText] = useState<string>(String(CURRENCIES.USD.defaultAmount));
   const [sharesText, setSharesText] = useState<string>('0.5');
-  const [payWith, setPayWith] = useState<'USDC' | 'SOL'>('USDC');
+  const [payWith, setPayWith] = useState<string>('USDC');
+
+  const [practiceAccount, setPracticeAccount] = useState<PracticeAccount>(() =>
+    createInitialPracticeAccount()
+  );
 
   const [quoteState, setQuoteState] = useState<{
     key: string;
@@ -36,12 +52,15 @@ export default function SliceApp({ initialSnapshot }: SliceAppProps) {
     error: string | null;
   }>({ key: '', data: null, error: null });
 
+  const [safetyByMint, setSafetyByMint] = useState<Record<string, SafetyApiResponse>>({});
+  const [safetyLoadingMint, setSafetyLoadingMint] = useState<string | null>(null);
+
   const [windowDays, setWindowDays] = useState<DcaWindowDays>(365);
   const [weeklyAmountLocal, setWeeklyAmountLocal] = useState<number>(
     CURRENCIES.USD.weeklySlider.defaultValue
   );
-  const [historyByCoin, setHistoryByCoin] = useState<Record<string, Array<[number, number]>>>({});
-  const [historyErrorByCoin, setHistoryErrorByCoin] = useState<Record<string, string>>({});
+  const [historyByKey, setHistoryByKey] = useState<Record<string, Array<[number, number]>>>({});
+  const [historyErrorByKey, setHistoryErrorByKey] = useState<Record<string, string>>({});
 
   const [walletAddress, setWalletAddress] = useState<string | null>(null);
   const [inspectedAddress, setInspectedAddress] = useState<string | null>(null);
@@ -51,9 +70,44 @@ export default function SliceApp({ initialSnapshot }: SliceAppProps) {
   const [walletConnecting, setWalletConnecting] = useState<boolean>(false);
   const [walletNotice, setWalletNotice] = useState<string | null>(null);
 
-  const selectedAsset =
-    snapshot.assets.find((a) => a.symbol === selectedSymbol) ?? snapshot.assets[0];
+  // Hydrate persisted practice account safely on client mount
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(PRACTICE_STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved) as PracticeAccount;
+        if (parsed && typeof parsed.cashUsd === 'number' && Array.isArray(parsed.positions)) {
+          setPracticeAccount(parsed);
+        }
+      }
+    } catch {
+      // Ignore storage errors in private browsing
+    }
+  }, []);
+
+  const persistPractice = useCallback((next: PracticeAccount) => {
+    setPracticeAccount(next);
+    try {
+      window.localStorage.setItem(PRACTICE_STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, []);
+
+  const selectedAsset: LiveAssetQuote = useMemo(() => {
+    if (customAsset) return customAsset;
+    return snapshot.assets.find((a) => a.symbol === selectedSymbol) ?? snapshot.assets[0];
+  }, [customAsset, snapshot.assets, selectedSymbol]);
+
   const fxRate = snapshot.fxRates[currency] || 1;
+  const walletPayOptions = useMemo(
+    () => walletBalances?.payOptions ?? [],
+    [walletBalances]
+  );
+  const customPayToken = useMemo(() => {
+    if (payWith === 'USDC' || payWith === 'SOL') return null;
+    return walletPayOptions.find((opt) => opt.symbol === payWith) ?? null;
+  }, [payWith, walletPayOptions]);
 
   const parsedAmount = Number(amountText.replace(/,/g, ''));
   const parsedShares = Number(sharesText.replace(/,/g, ''));
@@ -62,28 +116,33 @@ export default function SliceApp({ initialSnapshot }: SliceAppProps) {
       ? Number.isFinite(parsedShares) && parsedShares > 0
       : Number.isFinite(parsedAmount) && parsedAmount > 0;
 
+  const effectivePayWith =
+    selectedAsset.mint === SOL_MINT && payWith === 'SOL' ? 'USDC' : payWith;
+
   const quoteKey = hasValidInput
-    ? `${tradeSide}:${selectedAsset.symbol}:${
+    ? `${tradeSide}:${selectedAsset.mint}:${selectedAsset.symbol}:${
         tradeSide === 'sell' ? parsedShares : parsedAmount
-      }:${currency}:${payWith}`
+      }:${currency}:${effectivePayWith}`
     : '';
 
   const isQuoteMatchingContext =
     quoteState.data !== null &&
     quoteState.data.side === tradeSide &&
-    quoteState.data.symbol === selectedAsset.symbol &&
     quoteState.data.currency === currency &&
-    quoteState.data.payWith === payWith;
+    (quoteState.data.symbol === selectedAsset.symbol ||
+      quoteState.data.mint === selectedAsset.mint ||
+      quoteState.data.issuerMatch?.rwaId === selectedAsset.rwaId);
+
   const quote = hasValidInput && isQuoteMatchingContext ? quoteState.data : null;
   const quoteError = hasValidInput && quoteState.key === quoteKey ? quoteState.error : null;
   const quoteLoading = hasValidInput && quoteState.key !== quoteKey;
 
-  const coinId = selectedAsset.coingeckoId;
-  const historyPrices = historyByCoin[coinId] ?? [];
-  const historyError = historyErrorByCoin[coinId] ?? null;
-  const historyLoading = !(coinId in historyByCoin) && !historyError;
+  const historyKey = selectedAsset.coingeckoId || selectedAsset.mint;
+  const historyPrices = historyByKey[historyKey] ?? [];
+  const historyError = historyErrorByKey[historyKey] ?? null;
+  const historyLoading = !(historyKey in historyByKey) && !historyError;
 
-  // Background refresh of asset prices and market clock every 60s
+  // Refresh live asset snapshot every 60s
   useEffect(() => {
     const timer = window.setInterval(async () => {
       try {
@@ -94,7 +153,7 @@ export default function SliceApp({ initialSnapshot }: SliceAppProps) {
           setSnapshot(fresh);
         }
       } catch {
-        // Keep last live snapshot on transient hiccup
+        // Keep last snapshot
       }
     }, 60_000);
     return () => window.clearInterval(timer);
@@ -106,7 +165,59 @@ export default function SliceApp({ initialSnapshot }: SliceAppProps) {
     setWeeklyAmountLocal(CURRENCIES[nextCurrency].weeklySlider.defaultValue);
   }, []);
 
-  // Debounced Fair Price Shield quote fetch (supports both Buy and Sell)
+  const handleGroupChange = useCallback(
+    (nextGroup: ExplorerGroupId) => {
+      setActiveGroup(nextGroup);
+      setCustomAsset(null);
+      const firstInGroup = snapshot.assets.find(
+        (a) => a.explorerGroup === nextGroup && a.featuredInGroup
+      );
+      if (firstInGroup) {
+        setSelectedSymbol(firstInGroup.symbol);
+      }
+    },
+    [snapshot.assets]
+  );
+
+  const handleSelectCurated = useCallback(
+    (symbol: string) => {
+      const found = snapshot.assets.find((a) => a.symbol === symbol);
+      setCustomAsset(null);
+      setSelectedSymbol(symbol);
+      if (found) {
+        setActiveGroup(found.explorerGroup);
+      }
+    },
+    [snapshot.assets]
+  );
+
+  const handleSelectSearchedToken = useCallback((item: SearchTokenItem) => {
+    setCustomAsset({
+      symbol: item.symbol,
+      name: item.name,
+      coingeckoId: item.coingeckoId || '',
+      rwaId: item.rwaId,
+      mint: item.mint,
+      decimals: item.decimals,
+      tokenProgram: 'spl',
+      category: item.isRegulatedAsset ? 'Tech' : 'Crypto',
+      explorerGroup: 'crypto',
+      featuredInGroup: false,
+      isRegulatedAsset: item.isRegulatedAsset,
+      unitLabel: item.unitLabel,
+      shortDesc: item.isRegulatedAsset
+        ? 'Tokenized real-world asset on Solana'
+        : 'Live Solana coin checked via CoinGecko',
+      accentHex: '#334155',
+      priceUsd: item.priceUsd,
+      change24hPct: item.change24hPct,
+      volume24hUsd: item.volume24hUsd,
+      imageUrl: item.imageUrl,
+      isCustomSearch: true,
+    });
+  }, []);
+
+  // Debounced Fair Price + Multi-Issuer quote fetch
   useEffect(() => {
     if (!hasValidInput || !quoteKey) return;
 
@@ -115,10 +226,24 @@ export default function SliceApp({ initialSnapshot }: SliceAppProps) {
       try {
         const params = new URLSearchParams({
           side: tradeSide,
-          symbol: selectedAsset.symbol,
           currency,
-          payWith,
+          payWith: effectivePayWith,
         });
+        if (selectedAsset.isCustomSearch) {
+          params.set('mint', selectedAsset.mint);
+          params.set('symbol', selectedAsset.symbol);
+          params.set('name', selectedAsset.name);
+          params.set('decimals', String(selectedAsset.decimals));
+        } else {
+          params.set('symbol', selectedAsset.symbol);
+        }
+
+        if (customPayToken) {
+          params.set('payMint', customPayToken.mint);
+          params.set('payDecimals', String(customPayToken.decimals));
+          params.set('payPriceUsd', String(customPayToken.priceUsd));
+        }
+
         if (tradeSide === 'sell') {
           params.set('shares', String(parsedShares));
         } else {
@@ -151,19 +276,56 @@ export default function SliceApp({ initialSnapshot }: SliceAppProps) {
     hasValidInput,
     quoteKey,
     tradeSide,
-    selectedAsset.symbol,
+    selectedAsset,
     parsedAmount,
     parsedShares,
     currency,
-    payWith,
+    effectivePayWith,
+    customPayToken,
   ]);
 
-  // Fetch 365-day real history for selected asset once per coinId
+  // Fetch plain-English Safety Check for non-multi-issuer assets (Crypto, Treasuries, searched coins)
   useEffect(() => {
-    if (coinId in historyByCoin) return;
+    if (selectedAsset.rwaId) return;
+    const mint = selectedAsset.mint;
+    if (!mint || safetyByMint[mint]) return;
 
     const controller = new AbortController();
-    fetch(`/api/history?id=${encodeURIComponent(coinId)}`, { signal: controller.signal })
+    setSafetyLoadingMint(mint);
+    const amountUsd =
+      hasValidInput && fxRate > 0 ? Math.max(10, parsedAmount / fxRate) : 50;
+
+    fetch(
+      `/api/token-check?mint=${encodeURIComponent(mint)}&amountUsd=${amountUsd.toFixed(
+        2
+      )}&regulated=${selectedAsset.isRegulatedAsset ? 'true' : 'false'}`,
+      { signal: controller.signal }
+    )
+      .then(async (res) => {
+        if (!res.ok) return;
+        const data = (await res.json()) as SafetyApiResponse;
+        setSafetyByMint((prev) => ({ ...prev, [mint]: data }));
+      })
+      .catch(() => {
+        // Non-blocking
+      })
+      .finally(() => {
+        setSafetyLoadingMint((curr) => (curr === mint ? null : curr));
+      });
+
+    return () => controller.abort();
+  }, [selectedAsset, safetyByMint, hasValidInput, parsedAmount, fxRate]);
+
+  // Fetch 365-day real history once per asset key (supports CoinGecko ID or Onchain Mint OHLCV)
+  useEffect(() => {
+    if (!historyKey || historyKey in historyByKey || historyKey in historyErrorByKey) return;
+
+    const controller = new AbortController();
+    const params = new URLSearchParams();
+    if (selectedAsset.coingeckoId) params.set('id', selectedAsset.coingeckoId);
+    if (selectedAsset.mint) params.set('mint', selectedAsset.mint);
+
+    fetch(`/api/history?${params.toString()}`, { signal: controller.signal })
       .then(async (res) => {
         const data = (await res.json()) as {
           prices?: Array<[number, number]>;
@@ -171,18 +333,26 @@ export default function SliceApp({ initialSnapshot }: SliceAppProps) {
         };
         if (!res.ok) throw new Error(data.error || 'Unable to load price history.');
         const rows = Array.isArray(data.prices) ? data.prices : [];
-        setHistoryByCoin((prev) => ({ ...prev, [coinId]: rows }));
+        setHistoryByKey((prev) => ({ ...prev, [historyKey]: rows }));
       })
       .catch((err) => {
         if ((err as { name?: string })?.name === 'AbortError') return;
-        setHistoryErrorByCoin((prev) => ({
+        setHistoryErrorByKey((prev) => ({
           ...prev,
-          [coinId]: err instanceof Error ? err.message : 'Unable to load price history.',
+          [historyKey]: err instanceof Error ? err.message : 'Unable to load price history.',
         }));
       });
 
     return () => controller.abort();
-  }, [coinId, historyByCoin]);
+  }, [historyKey, historyByKey, historyErrorByKey, selectedAsset.coingeckoId, selectedAsset.mint]);
+
+  const handleRetryHistory = useCallback(() => {
+    setHistoryErrorByKey((prev) => {
+      const next = { ...prev };
+      delete next[historyKey];
+      return next;
+    });
+  }, [historyKey]);
 
   const fetchWalletBalances = useCallback(async (address: string) => {
     setBalancesLoading(true);
@@ -214,7 +384,7 @@ export default function SliceApp({ initialSnapshot }: SliceAppProps) {
     const detected = detectSolanaProvider();
     if (!detected) {
       setWalletNotice(
-        'No Phantom or Solflare browser extension detected. You can still check fair prices, verify live Solana routes, inspect any wallet in My Portfolio, and generate Solana Pay QR codes.'
+        'No Phantom or Solflare wallet extension found in this browser. You can use the free $1,000 Practice account right now, or look up any public wallet address in My Money.'
       );
       return;
     }
@@ -226,6 +396,7 @@ export default function SliceApp({ initialSnapshot }: SliceAppProps) {
       if (pubkey) {
         setWalletAddress(pubkey);
         setInspectedAddress(null);
+        setAccountMode('wallet');
         void fetchWalletBalances(pubkey);
       }
     } catch {
@@ -247,6 +418,7 @@ export default function SliceApp({ initialSnapshot }: SliceAppProps) {
     setWalletBalances(null);
     setBalancesError(null);
     setWalletNotice(null);
+    setPayWith('USDC');
   }, []);
 
   const handleInspectAddress = useCallback(
@@ -266,25 +438,83 @@ export default function SliceApp({ initialSnapshot }: SliceAppProps) {
     }
   }, [walletAddress, inspectedAddress, fetchWalletBalances]);
 
+  const handleExecutePracticeTrade = useCallback(
+    (params: {
+      side: TradeSide;
+      spendUsd: number;
+      unitsToSell: number;
+      executionPriceUsd: number;
+      savedUsd: number;
+      mint: string;
+      symbol: string;
+      issuerLabel?: string;
+    }): { ok: boolean; trade?: PracticeTradeRecord; error?: string } => {
+      if (params.side === 'buy') {
+        const res = executePracticeBuy(practiceAccount, {
+          symbol: params.symbol,
+          name: selectedAsset.name,
+          mint: params.mint,
+          category: selectedAsset.category,
+          spendUsd: params.spendUsd,
+          executionPriceUsd: params.executionPriceUsd,
+          savedUsd: params.savedUsd,
+          issuerLabel: params.issuerLabel,
+        });
+        if (res.ok) persistPractice(res.account);
+        return { ok: res.ok, trade: res.trade, error: res.error };
+      }
+
+      const sellMint =
+        practiceAccount.positions.find(
+          (p) => p.mint === params.mint || p.mint === selectedAsset.mint || p.symbol === selectedAsset.symbol
+        )?.mint || params.mint;
+
+      const res = executePracticeSell(practiceAccount, {
+        mint: sellMint,
+        unitsToSell: params.unitsToSell,
+        executionPriceUsd: params.executionPriceUsd,
+        savedUsd: params.savedUsd,
+      });
+      if (res.ok) persistPractice(res.account);
+      return { ok: res.ok, trade: res.trade, error: res.error };
+    },
+    [practiceAccount, selectedAsset, persistPractice]
+  );
+
+  const handleResetPractice = useCallback(() => {
+    persistPractice(createInitialPracticeAccount());
+  }, [persistPractice]);
+
   const handleOpenTradeFromPortfolio = useCallback(
     (symbol: string, nextSide: TradeSide) => {
-      setSelectedSymbol(symbol);
+      const curated = snapshot.assets.find((a) => a.symbol === symbol);
+      if (curated) {
+        setCustomAsset(null);
+        setSelectedSymbol(curated.symbol);
+        setActiveGroup(curated.explorerGroup);
+      }
       setTradeSide(nextSide);
       if (nextSide === 'sell') {
-        const held = walletBalances?.holdings.find((h) => h.symbol === symbol);
-        if (held && held.balance > 0) {
-          setSharesText(String(Number(held.balance.toFixed(6))));
+        if (accountMode === 'practice') {
+          const held = practiceAccount.positions.find((p) => p.symbol === symbol);
+          if (held && held.units > 0) {
+            setSharesText(String(Number(held.units.toFixed(6))));
+          }
+        } else {
+          const held = walletBalances?.holdings.find((h) => h.symbol === symbol);
+          if (held && held.balance > 0) {
+            setSharesText(String(Number(held.balance.toFixed(6))));
+          }
         }
       }
       setActiveView('trade');
     },
-    [walletBalances]
+    [snapshot.assets, accountMode, practiceAccount.positions, walletBalances]
   );
 
   const handleSwapConfirmed = useCallback(() => {
     const target = walletAddress || inspectedAddress;
     if (target) {
-      // Refresh balances immediately and again after 2.5s for finality
       void fetchWalletBalances(target);
       window.setTimeout(() => {
         void fetchWalletBalances(target);
@@ -292,12 +522,19 @@ export default function SliceApp({ initialSnapshot }: SliceAppProps) {
     }
   }, [walletAddress, inspectedAddress, fetchWalletBalances]);
 
+  const holdingsCount =
+    accountMode === 'practice'
+      ? practiceAccount.positions.length
+      : (walletBalances?.rwaHoldings?.length ?? walletBalances?.holdings.length ?? 0);
+
   return (
     <div className="min-h-screen bg-background text-foreground">
       <TopBar
         activeView={activeView}
         onSelectView={setActiveView}
-        holdingsCount={walletBalances?.holdings.length ?? 0}
+        accountMode={accountMode}
+        onAccountModeChange={setAccountMode}
+        holdingsCount={holdingsCount}
         currency={currency}
         onCurrencyChange={handleCurrencyChange}
         walletAddress={walletAddress}
@@ -332,6 +569,10 @@ export default function SliceApp({ initialSnapshot }: SliceAppProps) {
             solUsd={snapshot.solUsd}
             currency={currency}
             fxRate={fxRate}
+            accountMode={accountMode}
+            onAccountModeChange={setAccountMode}
+            practiceAccount={practiceAccount}
+            onResetPractice={handleResetPractice}
             walletAddress={walletAddress}
             inspectedAddress={inspectedAddress}
             walletBalances={walletBalances}
@@ -352,34 +593,40 @@ export default function SliceApp({ initialSnapshot }: SliceAppProps) {
           <>
             <AssetStrip
               assets={snapshot.assets}
-              selectedSymbol={selectedAsset.symbol}
+              selectedAsset={selectedAsset}
+              activeGroup={activeGroup}
+              onGroupChange={handleGroupChange}
               currency={currency}
               fxRate={fxRate}
-              onSelect={setSelectedSymbol}
+              onSelectCurated={handleSelectCurated}
+              onSelectSearchedToken={handleSelectSearchedToken}
             />
 
-            <div className="grid grid-cols-1 items-start gap-7 lg:grid-cols-[1.15fr_0.85fr] lg:gap-10">
-              <div className="order-2 lg:order-1">
-                <TimeMachineCard
+            {/* Mobile-first grid: AssetHeader -> FairPriceCard -> TimeMachineCard on < lg;
+                Left column (Header + TimeMachine) + Right sticky column (FairPriceCard) on >= lg */}
+            <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[1.15fr_0.85fr] lg:gap-x-10 lg:gap-y-5">
+              <div className="lg:col-start-1 lg:row-start-1">
+                <AssetHeader
                   asset={selectedAsset}
                   marketHours={snapshot.marketHours}
                   currency={currency}
                   fxRate={fxRate}
-                  weeklyAmountLocal={weeklyAmountLocal}
-                  onWeeklyAmountChange={setWeeklyAmountLocal}
-                  windowDays={windowDays}
-                  onWindowDaysChange={setWindowDays}
-                  prices={historyPrices}
-                  loading={historyLoading}
-                  error={historyError}
+                  issuerMatch={quote?.issuerMatch ?? null}
+                  safety={safetyByMint[selectedAsset.mint] ?? null}
+                  safetyLoading={safetyLoadingMint === selectedAsset.mint}
                 />
               </div>
 
-              <div className="order-1 lg:order-2">
+              <div className="lg:col-start-2 lg:row-start-1 lg:row-span-2">
                 <FairPriceCard
                   asset={selectedAsset}
                   side={tradeSide}
                   onSideChange={setTradeSide}
+                  accountMode={accountMode}
+                  onAccountModeChange={setAccountMode}
+                  practiceAccount={practiceAccount}
+                  onExecutePracticeTrade={handleExecutePracticeTrade}
+                  onOpenPortfolio={() => setActiveView('portfolio')}
                   currency={currency}
                   fxRate={fxRate}
                   solUsd={snapshot.solUsd}
@@ -387,8 +634,10 @@ export default function SliceApp({ initialSnapshot }: SliceAppProps) {
                   onAmountTextChange={setAmountText}
                   sharesText={sharesText}
                   onSharesTextChange={setSharesText}
-                  payWith={payWith}
+                  payWith={effectivePayWith}
                   onPayWithChange={setPayWith}
+                  customPayToken={customPayToken}
+                  walletPayOptions={walletPayOptions}
                   quote={quote}
                   quoteLoading={quoteLoading}
                   quoteError={quoteError}
@@ -399,15 +648,42 @@ export default function SliceApp({ initialSnapshot }: SliceAppProps) {
                   onSwapConfirmed={handleSwapConfirmed}
                 />
               </div>
+
+              <div className="lg:col-start-1 lg:row-start-2">
+                <TimeMachineCard
+                  asset={selectedAsset}
+                  currency={currency}
+                  fxRate={fxRate}
+                  weeklyAmountLocal={weeklyAmountLocal}
+                  onWeeklyAmountChange={setWeeklyAmountLocal}
+                  windowDays={windowDays}
+                  onWindowDaysChange={setWindowDays}
+                  prices={historyPrices}
+                  loading={historyLoading}
+                  error={historyError}
+                  onRetryHistory={handleRetryHistory}
+                />
+              </div>
             </div>
           </>
         )}
 
         <Separator />
 
-        <footer className="text-center text-xs text-muted-foreground">
-          Prices and market history via CoinGecko API. Routes settled on Solana via Jupiter. Not
-          financial advice.
+        <footer className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-center text-xs text-muted-foreground">
+          <span>
+            Market, RWA issuer, and onchain data powered by{' '}
+            <a
+              href="https://www.coingecko.com/en/api"
+              target="_blank"
+              rel="noreferrer"
+              className="font-semibold text-foreground underline underline-offset-4 hover:text-primary"
+            >
+              CoinGecko API
+            </a>
+            .
+          </span>
+          <span>Live orders settle on Solana via Jupiter. Not financial advice.</span>
         </footer>
       </main>
     </div>

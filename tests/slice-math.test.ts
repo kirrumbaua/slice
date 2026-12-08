@@ -257,10 +257,12 @@ describe('Weekly DCA Time Machine simulator', () => {
 });
 
 describe('Currency, share, and percentage formatting', () => {
-  it('formats sub-dollar fees, standard PHP, and zero-decimal JPY without RangeError', () => {
+  it('formats sub-dollar fees, sub-cent coins, standard PHP, and zero-decimal JPY without RangeError', () => {
     expect(formatFiat(0.03, 'PHP')).toMatch(/₱\s?0\.03/);
     expect(formatFiat(2500, 'PHP')).toMatch(/₱\s?2,500/);
     expect(formatFiat(42.5, 'USD')).toBe('$42.50');
+    expect(formatFiat(0.00000657, 'USD')).toBe('$0.000007');
+    expect(formatFiat(0.2035, 'USD')).toBe('$0.2035');
     const jpy = formatFiat(1_250_000, 'JPY');
     expect(jpy).toContain('1,250,000');
     expect(jpy).not.toContain('.');
