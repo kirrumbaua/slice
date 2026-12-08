@@ -18,6 +18,8 @@ export interface DcaSimulationResult {
   totalShares: number;
   startPriceLocal: number;
   endPriceLocal: number;
+  startDateLabel: string;
+  endDateLabel: string;
   points: DcaTimelinePoint[];
 }
 
@@ -29,6 +31,20 @@ const SHORT_DATE_FMT = new Intl.DateTimeFormat('en-US', {
   day: 'numeric',
   timeZone: 'UTC',
 });
+
+const MONTH_YEAR_FMT = new Intl.DateTimeFormat('en-US', {
+  month: 'short',
+  year: 'numeric',
+  timeZone: 'UTC',
+});
+
+function roundUnitPrice(value: number): number {
+  const abs = Math.abs(value);
+  if (abs === 0) return 0;
+  if (abs < 0.01) return Number(value.toFixed(8));
+  if (abs < 1) return Number(value.toFixed(4));
+  return Number(value.toFixed(2));
+}
 
 export function simulateWeeklyDca(
   prices: Array<[number, number]>,
@@ -62,6 +78,8 @@ export function simulateWeeklyDca(
       totalShares: 0,
       startPriceLocal: 0,
       endPriceLocal: 0,
+      startDateLabel: '',
+      endDateLabel: '',
       points: [],
     };
   }
@@ -99,13 +117,15 @@ export function simulateWeeklyDca(
         dateLabel: SHORT_DATE_FMT.format(new Date(ts)),
         savedLocal: Number(totalSavedLocal.toFixed(2)),
         valueLocal: Number(valueLocal.toFixed(2)),
-        priceLocal: Number(priceLocal.toFixed(2)),
+        priceLocal: roundUnitPrice(priceLocal),
       });
     }
   }
 
   const startPriceLocal = series[0][1] * safeFx;
   const endPriceLocal = series[series.length - 1][1] * safeFx;
+  const startDateLabel = MONTH_YEAR_FMT.format(new Date(series[0][0]));
+  const endDateLabel = MONTH_YEAR_FMT.format(new Date(series[series.length - 1][0]));
   const valueTodayLocal = totalShares * endPriceLocal;
   const differenceLocal = valueTodayLocal - totalSavedLocal;
   const differencePct = totalSavedLocal > 0 ? (differenceLocal / totalSavedLocal) * 100 : 0;
@@ -118,8 +138,10 @@ export function simulateWeeklyDca(
     differenceLocal: Number(differenceLocal.toFixed(2)),
     differencePct: Number(differencePct.toFixed(2)),
     totalShares,
-    startPriceLocal: Number(startPriceLocal.toFixed(2)),
-    endPriceLocal: Number(endPriceLocal.toFixed(2)),
+    startPriceLocal: roundUnitPrice(startPriceLocal),
+    endPriceLocal: roundUnitPrice(endPriceLocal),
+    startDateLabel,
+    endDateLabel,
     points,
   };
 }

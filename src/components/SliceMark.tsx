@@ -14,9 +14,9 @@ export default function SliceMark({ size = 28, className = '' }: SliceMarkProps)
       aria-hidden="true"
       className={className}
     >
-      <polygon points="44,8 92,8 80,28 32,28" fill="#F5F6F7" />
-      <polygon points="24,40 88,40 76,60 12,60" fill="#A3F000" />
-      <polygon points="20,72 68,72 56,92 8,92" fill="#F5F6F7" />
+      <polygon points="44,8 92,8 80,28 32,28" fill="#0A0B0D" />
+      <polygon points="24,40 88,40 76,60 12,60" fill="#0052FF" />
+      <polygon points="20,72 68,72 56,92 8,92" fill="#0A0B0D" />
     </svg>
   );
 }

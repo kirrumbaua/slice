@@ -17,9 +17,8 @@ import { LiveAssetQuote } from '@/lib/coingecko';
 import { MarketHoursInfo } from '@/lib/math/fairPrice';
 import { formatFiat, formatPct } from '@/lib/math/format';
 import { TokenSafetyResult } from '@/lib/math/tokenSafety';
-import { Badge } from '@/components/ui/badge';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
-import { AssetSquircleLogo } from './AssetStrip';
+import AssetIcon from './AssetIcon';
 
 export interface IssuerMatchView {
   rwaId: string;
@@ -90,52 +89,47 @@ export default function AssetHeader({
   const showMarketClock =
     asset.explorerGroup === 'stocks' || asset.category === 'Index ETF';
 
-  const sessionTextClass = marketHours.isRegularHours
-    ? 'text-primary'
+  const sessionIconClass = marketHours.isRegularHours
+    ? 'text-positive'
     : marketHours.status === 'weekend'
     ? 'text-destructive'
-    : 'text-amber-400';
+    : 'text-warning';
 
   const hasMultiIssuerComparison = Boolean(issuerMatch && issuerMatch.issuers.length >= 2);
   const showSafetyStrip = !hasMultiIssuerComparison && (safety || safetyLoading);
 
   return (
     <section aria-label="Selected asset price and protection" className="flex flex-col gap-4">
-      <div className="flex items-start gap-3">
-        <AssetSquircleLogo asset={asset} size={44} />
+      <div className="flex items-start gap-3.5">
+        <AssetIcon asset={asset} size={46} />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-2xl font-extrabold tracking-[-0.03em] text-foreground sm:text-3xl sm:leading-tight">
+            <h1 className="text-balance text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
               {asset.name}
             </h1>
-            <Badge
-              variant="secondary"
-              className="rounded-md border border-border font-mono text-xs font-semibold text-muted-foreground"
-            >
+            <span className="rounded-full bg-muted px-2.5 py-0.5 font-mono text-xs font-medium text-muted-foreground">
               {issuerMatch?.pickedSymbol || asset.symbol}
-            </Badge>
+            </span>
             <span className="text-xs text-muted-foreground">{asset.category}</span>
           </div>
 
           <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-            <span>{asset.shortDesc}</span>
+            <span className="text-pretty">{asset.shortDesc}</span>
             {showMarketClock ? (
               <button
                 type="button"
                 onClick={() => setMarketHoursNoteOpen((prev) => !prev)}
                 className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
               >
-                <Clock className={cn('size-3.5 shrink-0', sessionTextClass)} />
+                <Clock className={cn('size-3.5 shrink-0', sessionIconClass)} />
                 <span>{marketHours.isRegularHours ? 'US market open' : 'US market closed'}</span>
-                <span className="font-mono tabular-nums opacity-85">
-                  ({marketHours.nextChangeText})
-                </span>
+                <span className="font-mono tabular-nums">({marketHours.nextChangeText})</span>
               </button>
             ) : null}
           </div>
 
           {marketHoursNoteOpen && showMarketClock ? (
-            <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
+            <p className="mt-1.5 text-pretty text-xs leading-relaxed text-muted-foreground">
               Wall Street trades 9:30 AM to 4:00 PM ET. Solana tokenized shares trade 24/7, and
               Slice compares every quote live against CoinGecko reference prices.
             </p>
@@ -145,7 +139,7 @@ export default function AssetHeader({
 
       {/* Hero Live Price */}
       <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-        <div className="font-mono text-4xl font-bold tracking-[-0.03em] tabular-nums text-foreground sm:text-[44px] sm:leading-none">
+        <div className="font-mono text-4xl font-semibold tracking-tight tabular-nums text-foreground sm:text-[42px] sm:leading-none">
           {sharePriceLocal > 0 ? (
             <NumberFlow
               value={sharePriceLocal}
@@ -163,7 +157,7 @@ export default function AssetHeader({
         <span
           className={cn(
             'font-mono text-sm font-semibold tabular-nums',
-            isDayPositive ? 'text-primary' : 'text-destructive'
+            isDayPositive ? 'text-positive' : 'text-destructive'
           )}
         >
           {formatPct(asset.change24hPct)} today
@@ -175,18 +169,18 @@ export default function AssetHeader({
         ) : null}
       </div>
 
-      {/* Multi-Issuer Best-Price Match Strip (CoinGecko /rwas/{id} + Onchain Multi-Token) */}
+      {/* Multi-Issuer Best-Price Match Strip (borderless tonal surface, calm semantic pill) */}
       {hasMultiIssuerComparison && issuerMatch ? (
         <Collapsible open={issuersOpen} onOpenChange={setIssuersOpen}>
-          <div className="rounded-xl border border-primary/25 bg-card px-4 py-3">
+          <div className="rounded-2xl bg-secondary px-4 py-3.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex min-w-0 items-center gap-2 text-xs">
-                <BadgeCheck className="size-4 shrink-0 text-primary" />
+              <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs">
+                <BadgeCheck className="size-4 shrink-0 text-positive" />
                 <span className="font-semibold text-foreground">
                   Best match: {issuerMatch.pickedIssuer} ({issuerMatch.pickedSymbol})
                 </span>
                 {issuerMatch.savedPerUnitVsNextLocal >= 0.05 ? (
-                  <span className="whitespace-nowrap rounded-md bg-primary/12 px-2 py-0.5 font-mono text-xs font-semibold tabular-nums text-primary">
+                  <span className="whitespace-nowrap rounded-full bg-positive-soft px-2.5 py-0.5 font-mono text-xs font-semibold tabular-nums text-positive">
                     Saves {formatFiat(issuerMatch.savedPerUnitVsNextLocal, currency)}/{asset.unitLabel}
                   </span>
                 ) : null}
@@ -195,7 +189,7 @@ export default function AssetHeader({
               <CollapsibleTrigger asChild>
                 <button
                   type="button"
-                  className="inline-flex cursor-pointer items-center gap-1 text-xs font-semibold text-muted-foreground hover:text-foreground"
+                  className="inline-flex cursor-pointer items-center gap-1 text-xs font-semibold text-foreground transition-colors hover:text-primary"
                 >
                   <span>Compare {issuerMatch.issuers.length} Solana issuers</span>
                   <ChevronDown
@@ -209,7 +203,9 @@ export default function AssetHeader({
             </div>
 
             {issuerMatch.comparisonNote ? (
-              <p className="mt-1.5 text-xs text-muted-foreground">{issuerMatch.comparisonNote}</p>
+              <p className="mt-1.5 text-pretty text-xs text-muted-foreground">
+                {issuerMatch.comparisonNote}
+              </p>
             ) : null}
 
             <CollapsibleContent className="mt-3 border-t border-border pt-3">
@@ -217,17 +213,17 @@ export default function AssetHeader({
                 {issuerMatch.issuers.map((item) => (
                   <div
                     key={`${item.mint}-${item.issuer}`}
-                    className="flex flex-wrap items-center justify-between gap-2 py-2 text-xs first:pt-0 last:pb-0"
+                    className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-xs first:pt-0 last:pb-0"
                   >
                     <div className="flex items-center gap-2">
                       <span className="font-semibold text-foreground">{item.issuer}</span>
                       <span className="font-mono text-muted-foreground">{item.symbol}</span>
                       {item.isBest ? (
-                        <span className="rounded bg-primary/15 px-1.5 py-0.5 text-xs font-semibold text-primary">
+                        <span className="rounded-full bg-positive-soft px-2 py-0.5 text-xs font-semibold text-positive">
                           Auto-selected
                         </span>
                       ) : !item.eligible ? (
-                        <span className="rounded bg-destructive/12 px-1.5 py-0.5 text-xs font-medium text-destructive">
+                        <span className="rounded-full bg-destructive-soft px-2 py-0.5 text-xs font-medium text-destructive">
                           Skipped
                         </span>
                       ) : null}
@@ -264,12 +260,12 @@ export default function AssetHeader({
         <Collapsible open={safetyOpen} onOpenChange={setSafetyOpen}>
           <div
             className={cn(
-              'rounded-xl border px-4 py-3',
+              'rounded-2xl px-4 py-3.5',
               safety?.level === 'risky'
-                ? 'border-destructive/35 bg-destructive/[0.06]'
+                ? 'bg-destructive-soft'
                 : safety?.level === 'caution'
-                ? 'border-amber-500/35 bg-amber-500/[0.06]'
-                : 'border-border bg-card'
+                ? 'bg-warning-soft'
+                : 'bg-secondary'
             )}
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -277,9 +273,9 @@ export default function AssetHeader({
                 {safety?.level === 'risky' ? (
                   <ShieldAlert className="size-4 shrink-0 text-destructive" />
                 ) : safety?.level === 'caution' ? (
-                  <AlertTriangle className="size-4 shrink-0 text-amber-400" />
+                  <AlertTriangle className="size-4 shrink-0 text-warning" />
                 ) : (
-                  <ShieldCheck className="size-4 shrink-0 text-primary" />
+                  <ShieldCheck className="size-4 shrink-0 text-positive" />
                 )}
                 <span className="font-semibold text-foreground">
                   {safetyLoading && !safety
@@ -292,7 +288,7 @@ export default function AssetHeader({
                 <CollapsibleTrigger asChild>
                   <button
                     type="button"
-                    className="inline-flex cursor-pointer items-center gap-1 text-xs font-semibold text-muted-foreground hover:text-foreground"
+                    className="inline-flex cursor-pointer items-center gap-1 text-xs font-semibold text-foreground transition-colors hover:text-primary"
                   >
                     <span>See 4 checks</span>
                     <ChevronDown
@@ -307,18 +303,18 @@ export default function AssetHeader({
             </div>
 
             {safety?.summary ? (
-              <p className="mt-1 text-xs text-muted-foreground">{safety.summary}</p>
+              <p className="mt-1 text-pretty text-xs text-muted-foreground">{safety.summary}</p>
             ) : null}
 
             {safety ? (
               <CollapsibleContent className="mt-3 border-t border-border pt-3">
-                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   {safety.checks.map((chk) => (
                     <div key={chk.id} className="flex items-start gap-2 text-xs">
                       {chk.status === 'good' ? (
-                        <CheckCircle2 className="mt-0.5 size-3.5 shrink-0 text-primary" />
+                        <CheckCircle2 className="mt-0.5 size-3.5 shrink-0 text-positive" />
                       ) : chk.status === 'warn' ? (
-                        <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-amber-400" />
+                        <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-warning" />
                       ) : (
                         <ShieldAlert className="mt-0.5 size-3.5 shrink-0 text-destructive" />
                       )}

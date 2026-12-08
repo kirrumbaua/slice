@@ -253,6 +253,19 @@ describe('Weekly DCA Time Machine simulator', () => {
     expect(r180.weeksCount).toBeLessThan(r365.weeksCount);
     expect(r90.differenceLocal).toBeCloseTo(0, 2);
     expect(r90.differencePct).toBeCloseTo(0, 2);
+    expect(r365.startDateLabel).toBe('Dec 2025');
+    expect(r365.endDateLabel).toBe('Dec 2026');
+  });
+
+  it('preserves sub-cent priceLocal precision on low-unit-price coins', () => {
+    const bonkLike: Array<[number, number]> = Array.from({ length: 30 }, (_, i) => [
+      start + i * dayMs,
+      0.000002 + i * 0.00000002,
+    ]);
+    const res = simulateWeeklyDca(bonkLike, 10, 1, 90);
+    expect(res.points.length).toBeGreaterThanOrEqual(4);
+    expect(res.points[0].priceLocal).toBeGreaterThan(0);
+    expect(res.endPriceLocal).toBeGreaterThan(res.startPriceLocal);
   });
 });
 

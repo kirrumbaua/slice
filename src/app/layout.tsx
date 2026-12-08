@@ -1,19 +1,19 @@
 import type { Metadata } from 'next';
-import { Figtree, IBM_Plex_Mono } from 'next/font/google';
+import { DM_Sans, IBM_Plex_Mono } from 'next/font/google';
 import { cn } from 'cn';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import './globals.css';
 
-const figtree = Figtree({
+const dmSans = DM_Sans({
   subsets: ['latin'],
-  weight: ['400', '500', '600', '700', '800'],
-  variable: '--font-figtree',
+  weight: ['400', '500', '600', '700'],
+  variable: '--font-dm-sans',
   display: 'swap',
 });
 
 const ibmPlexMono = IBM_Plex_Mono({
   subsets: ['latin'],
-  weight: ['400', '500', '600', '700'],
+  weight: ['400', '500', '600'],
   variable: '--font-ibm-plex-mono',
   display: 'swap',
 });
@@ -30,8 +30,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={cn('dark', figtree.variable, ibmPlexMono.variable)}>
-      <body className="min-h-screen bg-background text-foreground antialiased">
+    <html lang="en" className={cn(dmSans.variable, ibmPlexMono.variable)}>
+      <body className="min-h-dvh bg-background text-foreground antialiased">
         <TooltipProvider delayDuration={150}>{children}</TooltipProvider>
       </body>
     </html>

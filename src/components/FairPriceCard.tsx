@@ -144,7 +144,6 @@ interface FairPriceCardProps {
   side: TradeSide;
   onSideChange: (next: TradeSide) => void;
   accountMode: AccountMode;
-  onAccountModeChange: (next: AccountMode) => void;
   practiceAccount: PracticeAccount;
   onExecutePracticeTrade: (params: {
     side: TradeSide;
@@ -185,7 +184,6 @@ export default function FairPriceCard({
   side,
   onSideChange,
   accountMode,
-  onAccountModeChange,
   practiceAccount,
   onExecutePracticeTrade,
   onOpenPortfolio,
@@ -273,7 +271,6 @@ export default function FairPriceCard({
       ? practicePosition?.units ?? 0
       : ownedRealHolding?.balance ?? 0;
 
-  // Wallet balance sufficiency check in Real Wallet mode
   const balanceCheck = useMemo(() => {
     if (accountMode === 'practice') {
       if (side === 'sell') {
@@ -424,7 +421,7 @@ export default function FairPriceCard({
       width: 220,
       margin: 1,
       color: {
-        dark: '#090A0C',
+        dark: '#0A0B0D',
         light: '#FFFFFF',
       },
     })
@@ -592,7 +589,14 @@ export default function FairPriceCard({
   }
 
   const verdict = quote?.verdict;
-  const shareDigits = quote && quote.sharesOut > 0 && quote.sharesOut < 0.01 ? 6 : 4;
+  const shareDigits =
+    quote && quote.sharesOut > 0 && quote.sharesOut < 0.01
+      ? 6
+      : quote && quote.sharesOut >= 1000
+      ? 0
+      : quote && quote.sharesOut >= 10
+      ? 2
+      : 4;
   const fiatDecimals = currency === 'JPY' ? 0 : 2;
   const availablePayOptions = useMemo(() => {
     const base: Array<{ value: string; label: string }> = [
@@ -638,7 +642,7 @@ export default function FairPriceCard({
     if (verdict.status === 'overpriced') {
       return {
         variant: 'destructive' as const,
-        className: 'font-mono text-xs font-semibold tabular-nums',
+        className: 'rounded-full bg-destructive-soft font-mono text-xs font-semibold tabular-nums text-destructive',
         label:
           side === 'sell' ? `High discount (${spreadText})` : `Overpaying (${spreadText})`,
       };
@@ -648,7 +652,7 @@ export default function FairPriceCard({
       return {
         variant: 'secondary' as const,
         className:
-          'border border-primary/30 bg-primary/10 font-mono text-xs font-semibold tabular-nums text-primary',
+          'rounded-full bg-positive-soft font-mono text-xs font-semibold tabular-nums text-positive',
         label: `Fair price (${spreadText})`,
       };
     }
@@ -657,7 +661,7 @@ export default function FairPriceCard({
       return {
         variant: 'secondary' as const,
         className:
-          'border border-border bg-secondary font-mono text-xs font-semibold tabular-nums text-foreground',
+          'rounded-full bg-muted font-mono text-xs font-semibold tabular-nums text-foreground',
         label: `Fair price (${spreadText})`,
       };
     }
@@ -665,7 +669,7 @@ export default function FairPriceCard({
     return {
       variant: 'secondary' as const,
       className:
-        'border border-amber-500/30 bg-amber-500/10 font-mono text-xs font-semibold tabular-nums text-amber-300',
+        'rounded-full bg-warning-soft font-mono text-xs font-semibold tabular-nums text-warning',
       label: side === 'sell' ? `Slight spread (${spreadText})` : `Slight markup (${spreadText})`,
     };
   }, [verdict, quote, side]);
@@ -684,64 +688,34 @@ export default function FairPriceCard({
   return (
     <Card
       aria-label="Fair price order ticket"
-      className="gap-4 border border-border bg-card py-5 ring-0 lg:sticky lg:top-[76px] [--card-spacing:--spacing(5)]"
+      className="gap-4 rounded-2xl border border-border bg-card py-5 shadow-none ring-0 lg:sticky lg:top-[76px] [--card-spacing:--spacing(5)]"
     >
-      <CardHeader className="flex flex-col gap-3">
-        <div className="flex items-start justify-between gap-2">
-          <div className="flex flex-col gap-0.5">
-            <CardTitle className="text-base font-bold tracking-[-0.02em] text-foreground">
-              {side === 'sell' ? `Sell ${asset.name}` : `Buy ${asset.name}`}
-            </CardTitle>
-            <CardDescription className="text-xs">
-              {accountMode === 'practice'
-                ? 'Free practice account using real live prices'
-                : side === 'sell'
-                ? 'Check fair exit pricing before you sell'
-                : 'Best issuer and fair price checked live'}
-            </CardDescription>
-          </div>
-
-          {/* Mobile Account Mode Switch (visible below md where TopBar switcher hides) */}
-          <div className="flex shrink-0 items-center gap-0.5 rounded-lg border border-border bg-background p-0.5 md:hidden">
-            <button
-              type="button"
-              onClick={() => onAccountModeChange('practice')}
-              className={cn(
-                'cursor-pointer rounded-md px-2 py-1 text-xs font-semibold',
-                accountMode === 'practice'
-                  ? 'bg-primary/15 text-primary'
-                  : 'text-muted-foreground'
-              )}
-            >
-              Practice
-            </button>
-            <button
-              type="button"
-              onClick={() => onAccountModeChange('wallet')}
-              className={cn(
-                'cursor-pointer rounded-md px-2 py-1 text-xs font-semibold',
-                accountMode === 'wallet' ? 'bg-secondary text-foreground' : 'text-muted-foreground'
-              )}
-            >
-              Real
-            </button>
-          </div>
-        </div>
+      <CardHeader className="flex flex-col gap-1">
+        <CardTitle className="text-balance text-base font-semibold tracking-tight text-foreground">
+          {side === 'sell' ? `Sell ${asset.name}` : `Buy ${asset.name}`}
+        </CardTitle>
+        <CardDescription className="text-pretty text-xs text-muted-foreground">
+          {accountMode === 'practice'
+            ? 'Free practice account using real live prices'
+            : side === 'sell'
+            ? 'Check fair exit pricing before you sell'
+            : 'Best issuer and fair price checked live'}
+        </CardDescription>
       </CardHeader>
 
       <CardContent className="flex flex-col gap-4">
-        {/* Buy / Sell Segmented Switcher */}
+        {/* Borderless Segmented Buy / Sell Control */}
         <Tabs value={side} onValueChange={(v) => onSideChange(v as TradeSide)}>
-          <TabsList className="grid h-10 w-full grid-cols-2 border border-border bg-background p-0.5">
+          <TabsList className="grid h-10 w-full grid-cols-2 rounded-full bg-muted p-1">
             <TabsTrigger
               value="buy"
-              className="text-xs font-bold data-active:border-transparent data-active:bg-primary data-active:text-primary-foreground dark:data-active:bg-primary dark:data-active:text-primary-foreground"
+              className="rounded-full text-xs font-semibold data-active:bg-background data-active:text-foreground data-active:shadow-xs"
             >
               Buy
             </TabsTrigger>
             <TabsTrigger
               value="sell"
-              className="text-xs font-bold data-active:border-transparent data-active:bg-secondary data-active:text-foreground dark:data-active:bg-secondary"
+              className="rounded-full text-xs font-semibold data-active:bg-background data-active:text-foreground data-active:shadow-xs"
             >
               Sell
             </TabsTrigger>
@@ -757,7 +731,7 @@ export default function FairPriceCard({
             <Select value={payWith} onValueChange={onPayWithChange}>
               <SelectTrigger
                 aria-label={side === 'sell' ? 'Receive currency' : 'Payment currency'}
-                className="data-[size=default]:h-8 w-auto min-w-[168px] border-border bg-background px-2.5 text-xs font-semibold"
+                className="data-[size=default]:h-8 w-auto min-w-[168px] rounded-full border-transparent bg-secondary px-3 text-xs font-semibold text-foreground shadow-none hover:bg-muted"
               >
                 <SelectValue />
               </SelectTrigger>
@@ -778,7 +752,6 @@ export default function FairPriceCard({
         ) : null}
 
         {side === 'buy' ? (
-          /* BUY INPUT: Local Currency Spend */
           <div className="flex flex-col gap-2.5">
             <div className="flex items-center justify-between text-xs text-muted-foreground">
               <label htmlFor="slice-amount-input" className="font-medium">
@@ -789,7 +762,7 @@ export default function FairPriceCard({
                   <button
                     type="button"
                     onClick={handleFillMaxBuy}
-                    className="cursor-pointer text-xs text-primary transition-colors hover:underline"
+                    className="cursor-pointer text-xs font-medium text-primary transition-colors hover:underline"
                   >
                     Practice cash: {formatFiat(practiceAccount.cashUsd * fxRate, currency)}
                   </button>
@@ -815,7 +788,7 @@ export default function FairPriceCard({
               </div>
             </div>
 
-            <div className="flex items-center rounded-xl border border-input bg-background px-3.5 py-2.5 transition-colors focus-within:border-primary/80 focus-within:ring-2 focus-within:ring-primary/15">
+            <div className="flex items-center rounded-2xl border border-transparent bg-secondary px-4 py-3 transition-colors focus-within:border-ring focus-within:bg-background">
               <span className="font-mono text-2xl font-medium text-muted-foreground select-none sm:text-3xl">
                 {currencyCfg.symbol}
               </span>
@@ -826,7 +799,7 @@ export default function FairPriceCard({
                 value={amountText}
                 onChange={(e) => onAmountTextChange(sanitizeDecimalInput(e.target.value))}
                 placeholder={String(currencyCfg.defaultAmount)}
-                className="h-auto border-0 bg-transparent px-2 py-0 font-mono text-2xl font-semibold tracking-[-0.02em] tabular-nums text-foreground shadow-none focus-visible:border-transparent focus-visible:ring-0 sm:text-3xl dark:bg-transparent"
+                className="h-auto border-0 bg-transparent px-2 py-0 font-mono text-2xl font-semibold tracking-tight tabular-nums text-foreground shadow-none focus-visible:border-transparent focus-visible:ring-0 sm:text-3xl md:text-3xl"
               />
               <span className="font-mono text-xs font-semibold text-muted-foreground select-none">
                 {currency}
@@ -835,7 +808,6 @@ export default function FairPriceCard({
 
             <ToggleGroup
               type="single"
-              variant="outline"
               size="sm"
               spacing={2}
               value={matchedBuyPreset}
@@ -849,7 +821,7 @@ export default function FairPriceCard({
                 <ToggleGroupItem
                   key={preset}
                   value={String(preset)}
-                  className="h-9 border-border bg-background/70 font-mono text-xs font-medium tabular-nums text-muted-foreground hover:bg-secondary hover:text-foreground data-[state=on]:border-primary/70 data-[state=on]:bg-primary/12 data-[state=on]:text-primary"
+                  className="h-9 rounded-full border-transparent bg-secondary font-mono text-xs font-semibold tabular-nums text-muted-foreground hover:bg-muted hover:text-foreground data-[state=on]:bg-foreground data-[state=on]:text-background"
                 >
                   {formatFiat(preset, currency, { decimals: 0 })}
                 </ToggleGroupItem>
@@ -857,7 +829,6 @@ export default function FairPriceCard({
             </ToggleGroup>
           </div>
         ) : (
-          /* SELL INPUT: Fractional Units to Sell */
           <div className="flex flex-col gap-2.5">
             <div className="flex items-center justify-between text-xs text-muted-foreground">
               <label htmlFor="slice-shares-input" className="font-medium">
@@ -872,7 +843,7 @@ export default function FairPriceCard({
               </span>
             </div>
 
-            <div className="flex items-center rounded-xl border border-input bg-background px-3.5 py-2.5 transition-colors focus-within:border-primary/80 focus-within:ring-2 focus-within:ring-primary/15">
+            <div className="flex items-center rounded-2xl border border-transparent bg-secondary px-4 py-3 transition-colors focus-within:border-ring focus-within:bg-background">
               <Input
                 id="slice-shares-input"
                 type="text"
@@ -880,7 +851,7 @@ export default function FairPriceCard({
                 value={sharesText}
                 onChange={(e) => onSharesTextChange(sanitizeDecimalInput(e.target.value))}
                 placeholder="0.5"
-                className="h-auto border-0 bg-transparent px-0 py-0 font-mono text-2xl font-semibold tracking-[-0.02em] tabular-nums text-foreground shadow-none focus-visible:border-transparent focus-visible:ring-0 sm:text-3xl dark:bg-transparent"
+                className="h-auto border-0 bg-transparent px-0 py-0 font-mono text-2xl font-semibold tracking-tight tabular-nums text-foreground shadow-none focus-visible:border-transparent focus-visible:ring-0 sm:text-3xl md:text-3xl"
               />
               <span className="font-mono text-xs font-semibold text-muted-foreground select-none">
                 {unitWord}
@@ -890,7 +861,6 @@ export default function FairPriceCard({
             {ownedUnits > 0 ? (
               <ToggleGroup
                 type="single"
-                variant="outline"
                 size="sm"
                 spacing={2}
                 value={matchedSellPreset}
@@ -908,7 +878,7 @@ export default function FairPriceCard({
                   <ToggleGroupItem
                     key={pct}
                     value={String(pct)}
-                    className="h-9 border-border bg-background/70 font-mono text-xs font-medium tabular-nums text-muted-foreground hover:bg-secondary hover:text-foreground data-[state=on]:border-primary/70 data-[state=on]:bg-primary/12 data-[state=on]:text-primary"
+                    className="h-9 rounded-full border-transparent bg-secondary font-mono text-xs font-semibold tabular-nums text-muted-foreground hover:bg-muted hover:text-foreground data-[state=on]:bg-foreground data-[state=on]:text-background"
                   >
                     {pct === 1 ? 'All' : `${Math.round(pct * 100)}%`}
                   </ToggleGroupItem>
@@ -917,7 +887,6 @@ export default function FairPriceCard({
             ) : (
               <ToggleGroup
                 type="single"
-                variant="outline"
                 size="sm"
                 spacing={2}
                 value={matchedSellPreset}
@@ -931,7 +900,7 @@ export default function FairPriceCard({
                   <ToggleGroupItem
                     key={preset}
                     value={preset}
-                    className="h-9 border-border bg-background/70 font-mono text-xs font-medium tabular-nums text-muted-foreground hover:bg-secondary hover:text-foreground data-[state=on]:border-primary/70 data-[state=on]:bg-primary/12 data-[state=on]:text-primary"
+                    className="h-9 rounded-full border-transparent bg-secondary font-mono text-xs font-semibold tabular-nums text-muted-foreground hover:bg-muted hover:text-foreground data-[state=on]:bg-foreground data-[state=on]:text-background"
                   >
                     {preset} {preset === '1' ? asset.unitLabel : unitWord}
                   </ToggleGroupItem>
@@ -943,7 +912,7 @@ export default function FairPriceCard({
 
         <Separator />
 
-        {/* Flattened Estimated Output Row (zero nested card container) */}
+        {/* Flattened Estimated Output Row */}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-col gap-0.5">
             <span className="text-xs font-medium text-muted-foreground">
@@ -955,7 +924,7 @@ export default function FairPriceCard({
               ) : quote ? (
                 side === 'sell' ? (
                   <>
-                    <span className="font-mono text-2xl font-bold tracking-[-0.02em] tabular-nums text-foreground">
+                    <span className="font-mono text-2xl font-semibold tracking-tight tabular-nums text-foreground">
                       <NumberFlow
                         value={quote.receiveLocal}
                         prefix={currencyCfg.symbol}
@@ -976,7 +945,7 @@ export default function FairPriceCard({
                   </>
                 ) : (
                   <>
-                    <span className="font-mono text-2xl font-bold tracking-[-0.02em] tabular-nums text-foreground">
+                    <span className="font-mono text-2xl font-semibold tracking-tight tabular-nums text-foreground">
                       <NumberFlow
                         value={quote.sharesOut}
                         locales="en-US"
@@ -1005,7 +974,7 @@ export default function FairPriceCard({
                 1 {asset.unitLabel} ≈ {formatFiat(quote.effectiveExecutionLocal, currency)}
               </span>
               {quote.issuerMatch ? (
-                <span className="font-sans text-xs text-primary">
+                <span className="font-sans text-xs font-medium text-positive">
                   via {quote.issuerMatch.pickedIssuer}
                 </span>
               ) : null}
@@ -1017,7 +986,7 @@ export default function FairPriceCard({
 
         {/* Quote Breakdown Ledger */}
         {quoteError ? (
-          <Alert variant="destructive" className="border-destructive/30 bg-destructive/[0.07]">
+          <Alert variant="destructive" className="border-transparent bg-destructive-soft">
             <AlertTriangle className="size-4" />
             <AlertTitle className="text-xs font-semibold">Quote unavailable</AlertTitle>
             <AlertDescription className="text-xs">{quoteError}</AlertDescription>
@@ -1025,14 +994,14 @@ export default function FairPriceCard({
         ) : quote && verdict ? (
           <div className="flex flex-col gap-2.5">
             {verdict.status === 'overpriced' ? (
-              <Alert variant="destructive" className="border-destructive/35 bg-destructive/[0.08]">
+              <Alert variant="destructive" className="border-transparent bg-destructive-soft">
                 <AlertTriangle className="size-4" />
                 <AlertTitle className="text-xs font-semibold">
                   {side === 'sell'
                     ? `High exit discount of ${formatPct(verdict.spreadPct)}`
                     : `Overpaying by ${formatPct(verdict.spreadPct)}`}
                 </AlertTitle>
-                <AlertDescription className="text-xs leading-relaxed">
+                <AlertDescription className="text-pretty text-xs leading-relaxed">
                   This order is too large for current pool depth. You would lose{' '}
                   <span className="font-mono font-semibold tabular-nums text-foreground">
                     {formatFiat(verdict.extraCostLocal, currency)}
@@ -1047,7 +1016,7 @@ export default function FairPriceCard({
                         onClick={() =>
                           onAmountTextChange(String(Math.round(verdict.recommendedSafeSplitLocal!)))
                         }
-                        className="h-8 bg-destructive px-3 text-xs font-semibold text-destructive-foreground hover:bg-destructive/90"
+                        className="h-8 rounded-full bg-destructive px-3.5 text-xs font-semibold text-destructive-foreground hover:bg-destructive/90"
                       >
                         Use fair-price size ({formatFiat(verdict.recommendedSafeSplitLocal, currency)})
                         <ArrowRight className="size-3.5" />
@@ -1062,7 +1031,7 @@ export default function FairPriceCard({
                         onClick={() =>
                           onSharesTextChange(String(verdict.recommendedSafeSplitShares!))
                         }
-                        className="h-8 bg-destructive px-3 text-xs font-semibold text-destructive-foreground hover:bg-destructive/90"
+                        className="h-8 rounded-full bg-destructive px-3.5 text-xs font-semibold text-destructive-foreground hover:bg-destructive/90"
                       >
                         Use fair-price size ({formatShares(verdict.recommendedSafeSplitShares)}{' '}
                         {unitWord})
@@ -1079,7 +1048,7 @@ export default function FairPriceCard({
                 <button
                   type="button"
                   onClick={() => setFairInfoOpen((prev) => !prev)}
-                  className="inline-flex cursor-pointer items-center gap-1.5 text-muted-foreground hover:text-foreground"
+                  className="inline-flex cursor-pointer items-center gap-1.5 text-muted-foreground transition-colors hover:text-foreground"
                 >
                   <span>Fair Price Check</span>
                   <Info className="size-3.5" />
@@ -1093,7 +1062,7 @@ export default function FairPriceCard({
               </div>
 
               {fairInfoOpen ? (
-                <p className="text-xs leading-relaxed text-muted-foreground">
+                <p className="text-pretty text-xs leading-relaxed text-muted-foreground">
                   We compare live Solana rates and competing issuers against CoinGecko reference
                   prices so you never overpay in a thin market.
                 </p>
@@ -1113,7 +1082,7 @@ export default function FairPriceCard({
               {verdict.savedVsWorstPoolLocal >= 0.5 ? (
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-muted-foreground">Saved vs. worst Solana pool</span>
-                  <span className="font-mono font-medium tabular-nums text-primary">
+                  <span className="font-mono font-medium tabular-nums text-positive">
                     Saves {formatFiat(verdict.savedVsWorstPoolLocal, currency)}
                   </span>
                 </div>
@@ -1174,7 +1143,7 @@ export default function FairPriceCard({
                   {side === 'buy' && verdict.savedVsBankWireLocal > 1 ? (
                     <div className="flex items-baseline justify-between gap-2">
                       <span className="text-muted-foreground">vs. $25 bank wire fee</span>
-                      <span className="font-mono font-medium tabular-nums text-primary">
+                      <span className="font-mono font-medium tabular-nums text-positive">
                         Saves ~{formatFiat(verdict.savedVsBankWireLocal, currency)}
                       </span>
                     </div>
@@ -1191,20 +1160,21 @@ export default function FairPriceCard({
           </div>
         )}
 
-        {/* Calm inline balance guidance */}
         {balanceCheck.known && !balanceCheck.sufficient && balanceCheck.note ? (
-          <p className="text-xs leading-relaxed text-muted-foreground">{balanceCheck.note}</p>
+          <p className="text-pretty text-xs leading-relaxed text-muted-foreground">
+            {balanceCheck.note}
+          </p>
         ) : null}
 
-        {/* Primary Action Button */}
-        <div className="flex flex-col gap-2 pt-1">
+        {/* Primary Action Pill (#0052FF single focal CTA) */}
+        <div className="flex flex-col gap-2.5 pt-1">
           {accountMode === 'practice' ? (
             <Button
               type="button"
               size="lg"
               disabled={!canExecutePractice || quoteLoading}
               onClick={handlePracticeSubmit}
-              className="h-11 w-full rounded-xl text-sm font-bold"
+              className="h-12 w-full rounded-full text-sm font-semibold"
             >
               {side === 'sell'
                 ? `Sell ${asset.name} (Practice)`
@@ -1217,7 +1187,7 @@ export default function FairPriceCard({
               size="lg"
               disabled={walletConnecting}
               onClick={onConnectWallet}
-              className="h-11 w-full rounded-xl text-sm font-bold"
+              className="h-12 w-full rounded-full text-sm font-semibold"
             >
               <Wallet className="size-4" />
               {walletConnecting
@@ -1232,7 +1202,7 @@ export default function FairPriceCard({
               size="lg"
               onClick={handleExecuteSwap}
               disabled={actionLoading !== null}
-              className="h-11 w-full rounded-xl text-sm font-bold"
+              className="h-12 w-full rounded-full text-sm font-semibold"
             >
               {actionLoading === 'swap' ? (
                 <>
@@ -1252,7 +1222,7 @@ export default function FairPriceCard({
               size="lg"
               onClick={handleVerifyRoute}
               disabled={actionLoading !== null || !quote || !hasValidInput}
-              className="h-11 w-full rounded-xl text-sm font-bold"
+              className="h-12 w-full rounded-full text-sm font-semibold"
             >
               {actionLoading === 'verify' ? (
                 <>
@@ -1268,20 +1238,20 @@ export default function FairPriceCard({
             </Button>
           )}
 
-          {/* Secondary Action Row (2 equal columns on mobile and desktop) */}
+          {/* Secondary Action Pills (borderless Coinbase cool neutral) */}
           <div className="grid grid-cols-2 gap-2">
             <Button
               type="button"
-              variant="outline"
+              variant="secondary"
               size="lg"
               onClick={handleVerifyRoute}
               disabled={actionLoading !== null || !quote || !hasValidInput}
-              className="h-10 rounded-xl border-border bg-secondary/70 px-3 text-xs font-semibold hover:bg-secondary"
+              className="h-10 rounded-full px-3 text-xs font-semibold"
             >
               {actionLoading === 'verify' ? (
                 <Loader2 className="size-4 animate-spin" />
               ) : (
-                <ShieldCheck className="size-4" />
+                <ShieldCheck className="size-4 text-muted-foreground" />
               )}
               Preview order
             </Button>
@@ -1290,28 +1260,28 @@ export default function FairPriceCard({
               <DialogTrigger asChild>
                 <Button
                   type="button"
-                  variant="outline"
+                  variant="secondary"
                   size="lg"
                   disabled={!quote}
-                  className="h-10 rounded-xl border-border bg-secondary/70 px-3 text-xs font-semibold hover:bg-secondary"
+                  className="h-10 rounded-full px-3 text-xs font-semibold"
                 >
-                  <Gift className="size-4" />
+                  <Gift className="size-4 text-muted-foreground" />
                   Gift / Share
                 </Button>
               </DialogTrigger>
 
-              <DialogContent className="overflow-hidden border-border bg-card sm:max-w-md">
+              <DialogContent className="overflow-hidden rounded-2xl border-border bg-card sm:max-w-md">
                 <DialogHeader className="min-w-0">
-                  <DialogTitle className="text-base font-bold tracking-[-0.02em]">
+                  <DialogTitle className="text-balance text-base font-semibold tracking-tight">
                     Gift or share a slice of {asset.name}
                   </DialogTitle>
-                  <DialogDescription className="text-xs">
+                  <DialogDescription className="text-pretty text-xs">
                     Scan with any Solana wallet app on your phone, or send this fair-price buy link
                     to a friend.
                   </DialogDescription>
                 </DialogHeader>
 
-                <div className="flex min-w-0 flex-col items-center gap-3 rounded-xl border border-border bg-background p-5">
+                <div className="flex min-w-0 flex-col items-center gap-3 rounded-2xl bg-secondary p-5">
                   {qrDataUrl ? (
                     /* eslint-disable-next-line @next/next/no-img-element */
                     <img
@@ -1337,7 +1307,7 @@ export default function FairPriceCard({
                   <span className="text-xs font-medium text-muted-foreground">
                     Shareable payment link
                   </span>
-                  <div className="flex min-w-0 items-center gap-2 rounded-lg border border-border bg-background px-3 py-2">
+                  <div className="flex min-w-0 items-center gap-2 rounded-full bg-secondary px-3.5 py-2">
                     <code className="min-w-0 flex-1 truncate font-mono text-xs text-foreground">
                       {blinkUrl}
                     </code>
@@ -1345,7 +1315,7 @@ export default function FairPriceCard({
                       type="button"
                       size="sm"
                       onClick={() => handleCopy(blinkUrl, 'blink')}
-                      className="h-7 shrink-0 px-2.5 text-xs font-semibold"
+                      className="h-7 shrink-0 rounded-full px-3 text-xs font-semibold"
                     >
                       {copiedKey === 'blink' ? (
                         <>
@@ -1369,14 +1339,14 @@ export default function FairPriceCard({
                 <DialogFooter className="sm:items-center sm:justify-between">
                   <Button
                     type="button"
-                    variant="outline"
+                    variant="secondary"
                     size="sm"
                     onClick={() => handleCopy(receiptText, 'receipt')}
-                    className="text-xs font-semibold"
+                    className="rounded-full text-xs font-semibold"
                   >
                     {copiedKey === 'receipt' ? (
                       <>
-                        <Check className="size-3.5 text-primary" />
+                        <Check className="size-3.5 text-positive" />
                         Summary copied
                       </>
                     ) : (
@@ -1403,30 +1373,30 @@ export default function FairPriceCard({
           </div>
         </div>
 
-        {/* Practice Order Filled Confirmation (Delight moment, flattened with Separator) */}
+        {/* Practice Order Filled Confirmation */}
         {activePracticeFeedback?.error ? (
-          <Alert variant="destructive" className="border-destructive/30 bg-destructive/[0.07]">
+          <Alert variant="destructive" className="border-transparent bg-destructive-soft">
             <AlertTriangle className="size-4" />
             <AlertDescription className="text-xs">{activePracticeFeedback.error}</AlertDescription>
           </Alert>
         ) : activePracticeFeedback?.trade ? (
           <>
             <Separator />
-            <div className="flex flex-col gap-2.5 text-xs">
+            <div className="flex flex-col gap-2 text-xs">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 font-semibold text-primary">
+                <span className="inline-flex items-center gap-1.5 font-semibold text-positive">
                   <CheckCircle2 className="size-4" />
                   Practice order filled at live price
                 </span>
                 <button
                   type="button"
                   onClick={onOpenPortfolio}
-                  className="cursor-pointer font-semibold text-foreground underline underline-offset-4 hover:text-primary"
+                  className="cursor-pointer font-semibold text-primary underline underline-offset-4 hover:opacity-85"
                 >
                   View in My Money
                 </button>
               </div>
-              <p className="text-muted-foreground">
+              <p className="text-pretty text-muted-foreground">
                 {activePracticeFeedback.trade.side === 'buy'
                   ? `Bought ${formatShares(activePracticeFeedback.trade.units)} ${unitWord} of ${
                       activePracticeFeedback.trade.name
@@ -1445,9 +1415,9 @@ export default function FairPriceCard({
           </>
         ) : null}
 
-        {/* Live Solana Preview / Confirmed Swap Receipt (Plain English first, technical details tucked) */}
+        {/* Live Solana Preview / Confirmed Swap Receipt */}
         {activeRoute?.error ? (
-          <Alert variant="destructive" className="border-destructive/30 bg-destructive/[0.07]">
+          <Alert variant="destructive" className="border-transparent bg-destructive-soft">
             <AlertTriangle className="size-4" />
             <AlertDescription className="text-xs">{activeRoute.error}</AlertDescription>
           </Alert>
@@ -1456,7 +1426,7 @@ export default function FairPriceCard({
             <Separator />
             <div className="flex flex-col gap-2.5 text-xs">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 font-semibold text-primary">
+                <span className="inline-flex items-center gap-1.5 font-semibold text-positive">
                   {activeRoute.txSignature ? (
                     <>
                       <CheckCircle2 className="size-4" />

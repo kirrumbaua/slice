@@ -56,9 +56,6 @@ export default function SliceApp({ initialSnapshot }: SliceAppProps) {
   const [safetyLoadingMint, setSafetyLoadingMint] = useState<string | null>(null);
 
   const [windowDays, setWindowDays] = useState<DcaWindowDays>(365);
-  const [weeklyAmountLocal, setWeeklyAmountLocal] = useState<number>(
-    CURRENCIES.USD.weeklySlider.defaultValue
-  );
   const [historyByKey, setHistoryByKey] = useState<Record<string, Array<[number, number]>>>({});
   const [historyErrorByKey, setHistoryErrorByKey] = useState<Record<string, string>>({});
 
@@ -70,7 +67,6 @@ export default function SliceApp({ initialSnapshot }: SliceAppProps) {
   const [walletConnecting, setWalletConnecting] = useState<boolean>(false);
   const [walletNotice, setWalletNotice] = useState<string | null>(null);
 
-  // Hydrate persisted practice account safely on client mount
   useEffect(() => {
     try {
       const saved = window.localStorage.getItem(PRACTICE_STORAGE_KEY);
@@ -142,7 +138,6 @@ export default function SliceApp({ initialSnapshot }: SliceAppProps) {
   const historyError = historyErrorByKey[historyKey] ?? null;
   const historyLoading = !(historyKey in historyByKey) && !historyError;
 
-  // Refresh live asset snapshot every 60s
   useEffect(() => {
     const timer = window.setInterval(async () => {
       try {
@@ -162,7 +157,6 @@ export default function SliceApp({ initialSnapshot }: SliceAppProps) {
   const handleCurrencyChange = useCallback((nextCurrency: CurrencyCode) => {
     setCurrency(nextCurrency);
     setAmountText(String(CURRENCIES[nextCurrency].defaultAmount));
-    setWeeklyAmountLocal(CURRENCIES[nextCurrency].weeklySlider.defaultValue);
   }, []);
 
   const handleGroupChange = useCallback(
@@ -217,7 +211,6 @@ export default function SliceApp({ initialSnapshot }: SliceAppProps) {
     });
   }, []);
 
-  // Debounced Fair Price + Multi-Issuer quote fetch
   useEffect(() => {
     if (!hasValidInput || !quoteKey) return;
 
@@ -284,7 +277,6 @@ export default function SliceApp({ initialSnapshot }: SliceAppProps) {
     customPayToken,
   ]);
 
-  // Fetch plain-English Safety Check for non-multi-issuer assets (Crypto, Treasuries, searched coins)
   useEffect(() => {
     if (selectedAsset.rwaId) return;
     const mint = selectedAsset.mint;
@@ -316,7 +308,6 @@ export default function SliceApp({ initialSnapshot }: SliceAppProps) {
     return () => controller.abort();
   }, [selectedAsset, safetyByMint, hasValidInput, parsedAmount, fxRate]);
 
-  // Fetch 365-day real history once per asset key (supports CoinGecko ID or Onchain Mint OHLCV)
   useEffect(() => {
     if (!historyKey || historyKey in historyByKey || historyKey in historyErrorByKey) return;
 
@@ -528,7 +519,7 @@ export default function SliceApp({ initialSnapshot }: SliceAppProps) {
       : (walletBalances?.rwaHoldings?.length ?? walletBalances?.holdings.length ?? 0);
 
   return (
-    <div className="min-h-screen bg-background text-foreground">
+    <div className="min-h-dvh bg-background text-foreground">
       <TopBar
         activeView={activeView}
         onSelectView={setActiveView}
@@ -544,18 +535,19 @@ export default function SliceApp({ initialSnapshot }: SliceAppProps) {
         onWalletDisconnect={handleWalletDisconnect}
       />
 
-      <main className="mx-auto flex max-w-[1200px] flex-col gap-5 px-4 pt-4 pb-16 sm:px-6 sm:pt-5">
+      <main className="mx-auto flex max-w-[1180px] flex-col gap-6 px-4 pt-5 pb-16 sm:px-6 sm:pt-6">
         {walletNotice ? (
-          <Alert className="border-border bg-card">
+          <Alert className="rounded-2xl border-transparent bg-secondary">
             <Wallet className="size-4 text-muted-foreground" />
             <AlertTitle className="text-xs font-semibold">Solana wallet</AlertTitle>
-            <AlertDescription className="text-xs">{walletNotice}</AlertDescription>
+            <AlertDescription className="text-pretty text-xs">{walletNotice}</AlertDescription>
             <AlertAction>
               <Button
                 type="button"
                 variant="ghost"
                 size="xs"
                 onClick={() => setWalletNotice(null)}
+                className="rounded-full"
               >
                 Dismiss
               </Button>
@@ -570,7 +562,6 @@ export default function SliceApp({ initialSnapshot }: SliceAppProps) {
             currency={currency}
             fxRate={fxRate}
             accountMode={accountMode}
-            onAccountModeChange={setAccountMode}
             practiceAccount={practiceAccount}
             onResetPractice={handleResetPractice}
             walletAddress={walletAddress}
@@ -602,11 +593,10 @@ export default function SliceApp({ initialSnapshot }: SliceAppProps) {
               onSelectSearchedToken={handleSelectSearchedToken}
             />
 
-            {/* Mobile-first grid: AssetHeader -> FairPriceCard -> TimeMachineCard on < lg;
-                Left column (Header + TimeMachine) + Right sticky column (FairPriceCard) on >= lg */}
-            <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[1.15fr_0.85fr] lg:gap-x-10 lg:gap-y-5">
+            <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[1.15fr_0.85fr] lg:gap-x-10 lg:gap-y-6">
               <div className="lg:col-start-1 lg:row-start-1">
                 <AssetHeader
+                  key={selectedAsset.mint}
                   asset={selectedAsset}
                   marketHours={snapshot.marketHours}
                   currency={currency}
@@ -623,7 +613,6 @@ export default function SliceApp({ initialSnapshot }: SliceAppProps) {
                   side={tradeSide}
                   onSideChange={setTradeSide}
                   accountMode={accountMode}
-                  onAccountModeChange={setAccountMode}
                   practiceAccount={practiceAccount}
                   onExecutePracticeTrade={handleExecutePracticeTrade}
                   onOpenPortfolio={() => setActiveView('portfolio')}
@@ -651,11 +640,10 @@ export default function SliceApp({ initialSnapshot }: SliceAppProps) {
 
               <div className="lg:col-start-1 lg:row-start-2">
                 <TimeMachineCard
+                  key={currency}
                   asset={selectedAsset}
                   currency={currency}
                   fxRate={fxRate}
-                  weeklyAmountLocal={weeklyAmountLocal}
-                  onWeeklyAmountChange={setWeeklyAmountLocal}
                   windowDays={windowDays}
                   onWindowDaysChange={setWindowDays}
                   prices={historyPrices}

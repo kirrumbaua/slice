@@ -7,6 +7,7 @@ import { CurrencyCode, EXPLORER_GROUPS, ExplorerGroupId } from '@/lib/assets';
 import { LiveAssetQuote, SearchTokenItem } from '@/lib/coingecko';
 import { formatFiat, formatPct } from '@/lib/math/format';
 import { Input } from '@/components/ui/input';
+import AssetIcon from './AssetIcon';
 
 interface AssetStripProps {
   assets: LiveAssetQuote[];
@@ -17,42 +18,6 @@ interface AssetStripProps {
   fxRate: number;
   onSelectCurated: (symbol: string) => void;
   onSelectSearchedToken: (item: SearchTokenItem) => void;
-}
-
-export function AssetSquircleLogo({
-  asset,
-  size = 28,
-}: {
-  asset: { name: string; imageUrl: string | null; accentHex: string };
-  size?: number;
-}) {
-  const [broken, setBroken] = useState(false);
-
-  if (asset.imageUrl && !broken) {
-    return (
-      /* eslint-disable-next-line @next/next/no-img-element */
-      <img
-        src={asset.imageUrl}
-        alt={`${asset.name} logo`}
-        width={size}
-        height={size}
-        referrerPolicy="no-referrer"
-        onError={() => setBroken(true)}
-        style={{ width: size, height: size }}
-        className="shrink-0 rounded-lg bg-secondary object-cover ring-1 ring-white/20"
-      />
-    );
-  }
-
-  return (
-    <span
-      style={{ width: size, height: size, backgroundColor: asset.accentHex }}
-      className="flex shrink-0 items-center justify-center rounded-lg text-xs font-bold text-white"
-      aria-hidden="true"
-    >
-      {asset.name.slice(0, 2).toUpperCase()}
-    </span>
-  );
 }
 
 export default function AssetStrip({
@@ -153,7 +118,7 @@ export default function AssetStrip({
 
   return (
     <section aria-label="Find a stock, treasury, gold, or Solana coin" className="flex flex-col gap-3">
-      {/* Row 1: Category Filter Pills (4 choices) + Universal CoinGecko Search */}
+      {/* Row 1: Calm Category Pills + Borderless Pill Search */}
       <div className="flex flex-col gap-2.5 md:flex-row md:items-center md:justify-between">
         <div
           role="tablist"
@@ -170,10 +135,10 @@ export default function AssetStrip({
                 aria-selected={active}
                 onClick={() => onGroupChange(group.id)}
                 className={cn(
-                  'shrink-0 cursor-pointer rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/50',
+                  'shrink-0 cursor-pointer rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/50',
                   active
-                    ? 'border-primary/70 bg-primary/12 text-primary'
-                    : 'border-border bg-card text-muted-foreground hover:bg-secondary hover:text-foreground'
+                    ? 'bg-foreground text-background'
+                    : 'bg-secondary text-muted-foreground hover:bg-muted hover:text-foreground'
                 )}
               >
                 {group.label}
@@ -183,7 +148,7 @@ export default function AssetStrip({
         </div>
 
         <div ref={containerRef} className="relative w-full md:w-[340px]">
-          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             id="slice-asset-search"
             type="text"
@@ -195,7 +160,7 @@ export default function AssetStrip({
             }}
             placeholder="Search stocks, gold, treasuries, or coins"
             aria-label="Search stocks, gold, treasuries, or coins"
-            className="h-10 rounded-xl border-border bg-card pr-9 pl-9 text-base text-foreground placeholder:text-muted-foreground md:text-sm"
+            className="h-10 rounded-full border-transparent bg-muted pr-9 pl-10 text-base text-foreground shadow-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:bg-background md:text-sm"
           />
           {query ? (
             <button
@@ -206,14 +171,14 @@ export default function AssetStrip({
                 setSearchState({ query: '', results: [], error: null });
                 setSearchOpen(false);
               }}
-              className="absolute top-1/2 right-2.5 -translate-y-1/2 cursor-pointer rounded p-1 text-muted-foreground hover:text-foreground"
+              className="absolute top-1/2 right-2.5 -translate-y-1/2 cursor-pointer rounded-full p-1 text-muted-foreground hover:text-foreground"
             >
               <X className="size-4" />
             </button>
           ) : null}
 
           {searchOpen && query.trim().length >= 2 ? (
-            <div className="absolute right-0 left-0 z-40 mt-1.5 overflow-hidden rounded-xl border border-border bg-popover shadow-xl">
+            <div className="absolute right-0 left-0 z-40 mt-2 overflow-hidden rounded-2xl border border-border bg-popover shadow-lg">
               {searching ? (
                 <div className="flex items-center gap-2 px-4 py-3 text-xs text-muted-foreground">
                   <Loader2 className="size-3.5 animate-spin" />
@@ -233,16 +198,16 @@ export default function AssetStrip({
                       <button
                         type="button"
                         onClick={() => handlePickResult(item)}
-                        className="flex w-full cursor-pointer items-center justify-between gap-3 px-3.5 py-2.5 text-left transition-colors hover:bg-secondary/70"
+                        className="flex w-full cursor-pointer items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors hover:bg-secondary"
                       >
                         <div className="flex min-w-0 items-center gap-2.5">
-                          <AssetSquircleLogo
+                          <AssetIcon
                             asset={{
+                              symbol: item.symbol,
                               name: item.name,
                               imageUrl: item.imageUrl,
-                              accentHex: item.isCurated ? '#1E6091' : '#334155',
                             }}
-                            size={28}
+                            size={30}
                           />
                           <div className="min-w-0">
                             <div className="truncate text-sm font-semibold text-foreground">
@@ -279,7 +244,7 @@ export default function AssetStrip({
         </div>
       </div>
 
-      {/* Row 2: At most 4 clean, legible quick-picks (>= 12px font size, zero 10px micro-text) */}
+      {/* Row 2: Borderless soft-surface quick-picks (active gets crisp ink outline, zero neon soup) */}
       <div
         className={cn(
           'grid gap-2.5',
@@ -300,28 +265,28 @@ export default function AssetStrip({
               onClick={() => onSelectCurated(asset.symbol)}
               aria-pressed={active}
               className={cn(
-                'flex cursor-pointer flex-col justify-between gap-2 rounded-xl border px-3 py-2.5 text-left transition-colors outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 sm:flex-row sm:items-center sm:px-3.5',
+                'flex cursor-pointer flex-col justify-between gap-2 rounded-2xl px-3.5 py-3 text-left transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/50 sm:flex-row sm:items-center',
                 active
-                  ? 'border-primary/80 bg-secondary text-foreground'
-                  : 'border-border bg-card/80 text-foreground hover:border-input hover:bg-secondary/50'
+                  ? 'bg-background ring-2 ring-foreground'
+                  : 'bg-secondary hover:bg-muted/80'
               )}
             >
-              <div className="flex min-w-0 items-center gap-2">
-                <AssetSquircleLogo asset={asset} size={26} />
+              <div className="flex min-w-0 items-center gap-2.5">
+                <AssetIcon asset={asset} size={30} />
                 <div className="min-w-0">
                   <div className="truncate text-sm font-semibold text-foreground">{asset.name}</div>
                   <div className="truncate text-xs text-muted-foreground">{asset.category}</div>
                 </div>
               </div>
 
-              <div className="flex shrink-0 items-baseline justify-between gap-2 font-mono tabular-nums sm:flex-col sm:items-end sm:gap-0">
+              <div className="flex shrink-0 items-baseline justify-between gap-2 font-mono tabular-nums sm:flex-col sm:items-end sm:gap-0.5">
                 <div className="text-xs font-semibold text-foreground">
                   {localPrice > 0 ? formatFiat(localPrice, currency) : '...'}
                 </div>
                 <div
                   className={cn(
-                    'text-xs font-semibold',
-                    isPositive ? 'text-primary' : 'text-destructive'
+                    'text-xs font-medium',
+                    isPositive ? 'text-positive' : 'text-destructive'
                   )}
                 >
                   {formatPct(asset.change24hPct)}
