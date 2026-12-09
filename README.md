@@ -2,10 +2,10 @@
 
 Compare competing Solana issuers for fractional US stocks, US Treasuries, Gold, and any Solana coin in your local currency, with automatic Fair Price protection and an instant risk-free practice account.
 
-Built for the **Superteam x CoinGecko Long Tail Hackathon** (Consumer Apps with CoinGecko Data track).
+Built from 1 Dec 2026 for the **Superteam x CoinGecko Long Tail Hackathon** (Consumer Apps with CoinGecko Data track).
 
 - **Live App:** https://slice-mauve-five.vercel.app
-- **Demo Video:** https://x.com/0xkakarotsh/status/2129926734061711569
+- **Demo Video:** https://x.com/0xkakarotsh/status/2130327743212794330
 - **Solana Actions Manifest:** https://slice-mauve-five.vercel.app/actions.json
 - **Sample Solana Blink (Nvidia):** https://slice-mauve-five.vercel.app/api/actions/buy/NVDAx
 
@@ -27,9 +27,9 @@ Built for the **Superteam x CoinGecko Long Tail Hackathon** (Consumer Apps with 
 4. **Unified My Money View & Pay With Any Coin:** Connect Phantom or Solflare (or inspect any public Solana address) to view tokenized stocks, US Treasuries, and Gold right alongside the crypto you already hold, topped with a one-sentence plain-English money summary. Funded wallets can pay with Digital Dollar (`USDC`), Solana (`SOL`), or any liquid coin already held in the wallet.
 5. **Gift / Share a Slice & Weekly Savings Simulator:** Generate a scannable Solana Pay QR code and shareable Solana Actions link for any amount, and simulate weekly local-currency saving over `3M`, `6M`, or `1Y` using real CoinGecko historical prices.
 
-## How CoinGecko API is used
+## How Coingecko API is used
 
-All CoinGecko calls run server-side through Next.js Route Handlers (`src/lib/coingecko.ts`, `src/lib/cache.ts`) with in-memory TTL caching, in-flight deduplication, stale-if-error fallback, and `Vercel-CDN-Cache-Control` edge caching. The API key never reaches the client bundle. Market, RWA issuer, and onchain data are attributed to [CoinGecko API](https://www.coingecko.com/en/api).
+All CoinGecko calls run server-side through Next.js Route Handlers (`src/lib/coingecko.ts`, `src/lib/cache.ts`) with in-memory TTL caching, in-flight deduplication, stale-if-error fallback, and `Vercel-CDN-Cache-Control` edge caching. The API key never reaches the client bundle. [Data provided by CoinGecko](https://www.coingecko.com/en/api).
 
 - `GET /rwas/{id}?tokens=true&tokenized_market_data=true`: Discovers every competing Solana issuer for each real-world asset (`nvidia`, `apple`, `tesla`, `spacex`, `spdr-s-p-500-etf-trust`, `invesco-qqq-etf`, `alphabet-class-a`, `gold`) alongside CoinGecko's global reference price.
 - `GET /onchain/networks/solana/tokens/multi/{addresses}`: Fetches live prices, pool reserve depth, decimals, and 24h volume across all competing Solana issuers in a single batched call so Slice can pick the cheapest deep issuer and skip thin pools.
