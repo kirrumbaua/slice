@@ -5,7 +5,7 @@ Compare competing Solana issuers for fractional US stocks, US Treasuries, Gold, 
 Built from 1 Dec 2026 for the **Superteam x CoinGecko Long Tail Hackathon** (Consumer Apps with CoinGecko Data track).
 
 - **Live App:** https://slice-mauve-five.vercel.app
-- **Demo Video:** https://x.com/0xkakarotsh/status/2130327743212794330
+- **Demo Video:** https://x.com/0xkakarotsh/status/2130571854507339837
 - **Solana Actions Manifest:** https://slice-mauve-five.vercel.app/actions.json
 - **Sample Solana Blink (Nvidia):** https://slice-mauve-five.vercel.app/api/actions/buy/NVDAx
 
